@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 // Panel admin "Mis Alumnos". Lista alumnos con métricas, permite crear nuevos
 // y entrar al dashboard de cada uno en modo solo-lectura.
 
@@ -8,6 +9,13 @@ import { state } from '../state.js';
 import { router } from '../router.js';
 import { winrate, pnlPct, pnlPctReal, currentSlStreak, tradeCounts } from '../utils/calculations.js';
 import { countDangerAlerts } from '../utils/diagnostics.js';
+import { puntuacionDisciplina } from '../utils/disciplina.js';
+import { openDisciplinaModal } from '../components/disciplina-modal.js';
+import { todayLocal } from '../utils/timezone.js';
+import { avatarInner } from '../utils/avatar.js';
+import { liquidezActivaDe, tradesSegunLiquidez } from '../utils/liquidez.js';
+import { resetGrupoCache } from './grupo.js';
+import { STRATEGIES, SHEETS } from '../utils/strategy-config.js';
 import { fmtPct, fmtPctNoSign } from '../utils/number-format-es.js';
 import { openModal, closeModal } from '../components/modal.js';
 import {
@@ -19,6 +27,16 @@ import {
 let cache = null;
 let cacheUid = null;
 let searchQuery = '';
+let sortBy = 'nombre';       // 'nombre' | 'disc-asc' (peor primero) | 'disc-desc'
+
+// Los trades de un alumno como él los ve: sin Liquidez si la tiene desactivada.
+const tradesDe = s => tradesSegunLiquidez(s.trades, s.profile);
+
+// La disciplina de cada alumno se calcula una vez por carga del listado.
+function disciplinaDe(s) {
+  if (!s._disc) s._disc = puntuacionDisciplina(tradesDe(s), s.reflections || [], todayLocal(auth.timezone()));
+  return s._disc;
+}
 
 // Reset de cache cuando cambia el admin que usa la app (logout o cambio de cuenta).
 auth.on(() => {
@@ -28,8 +46,13 @@ auth.on(() => {
   }
 });
 
+// El EQUIPO también entra aquí, en solo lectura: ve el listado con resultados
+// y puede abrir a cualquier alumno, pero no tiene backup, restaurar, crear,
+// pausar ni eliminar, ni cambia nivel, permisos ni Liquidez.
+const esAdmin = () => auth.isAdmin();
+
 export function adminView(container) {
-  if (!auth.isAdmin()) {
+  if (!auth.veAlumnos()) {
     router.go('#/dashboard');
     return;
   }
@@ -41,10 +64,10 @@ async function render(container) {
   const viewingNow = state.viewAsUid && state.viewAsProfile;
   const viewingBanner = viewingNow ? `
     <div class="imp-banner" style="margin-bottom:20px;">
-      <div class="imp-banner-icon">📍</div>
+      <div class="imp-banner-icon">${ic('pin')}</div>
       <div class="imp-banner-text">
         Actualmente estás viendo a <strong>${escapeHtml(state.viewAsProfile.nombre || state.viewAsProfile.email)}</strong>
-        <span class="meta">cualquier cambio que hagas afecta a su cuenta</span>
+        <span class="meta">${esAdmin() ? 'cualquier cambio que hagas afecta a su cuenta' : 'en solo lectura: no puedes cambiar sus datos'}</span>
       </div>
       <button class="btn" id="exitViewAsAdminBtn">↩ Volver a tu cuenta</button>
     </div>
@@ -62,14 +85,14 @@ async function render(container) {
         <div class="sub" id="adminSub">Cargando alumnos…</div>
       </div>
       <div class="page-actions">
-        <button class="btn" id="backupBtn" title="${backupTooltip}">📥 Backup</button>
-        <button class="btn" id="restoreBtn" title="Restaurar desde un archivo de backup">📂 Restaurar</button>
+        ${esAdmin() ? `<button class="btn" id="backupBtn" title="${backupTooltip}">${ic('descargar')} Backup</button>
+        <button class="btn" id="restoreBtn" title="Restaurar desde un archivo de backup">${ic('carpeta')} Restaurar</button>` : ''}
         <button class="btn" id="refreshBtn">↻ Refrescar</button>
-        <button class="btn primary" id="newStudentBtn">+ Crear nuevo alumno</button>
+        ${esAdmin() ? '<button class="btn primary" id="newStudentBtn">+ Crear nuevo alumno</button>' : ''}
       </div>
     </div>
     ${viewingBanner}
-    ${showBackupWarn ? `
+    ${showBackupWarn && esAdmin() ? `
       <div class="backup-warn">
         ⚠ <strong>Backup pendiente</strong> — tu último backup fue ${lastBackup ? `hace ${daysSince} días (${formatBackupDate(lastBackup)})` : 'nunca'}.
         <button class="btn primary" id="backupBtnInline">Crear ahora</button>
@@ -93,7 +116,7 @@ async function render(container) {
     cache = null;
     render(container);
   });
-  container.querySelector('#newStudentBtn').addEventListener('click', () => {
+  container.querySelector('#newStudentBtn')?.addEventListener('click', () => {
     openCreateStudentModal(() => { cache = null; render(container); });
   });
 
@@ -102,8 +125,8 @@ async function render(container) {
     const btnHeader = container.querySelector('#backupBtn');
     const btnInline = container.querySelector('#backupBtnInline');
     const setBtnText = (txt) => {
-      if (btnHeader) btnHeader.textContent = txt;
-      if (btnInline) btnInline.textContent = txt;
+      if (btnHeader) btnHeader.innerHTML = txt;
+      if (btnInline) btnInline.innerHTML = txt;
     };
     const setBtnDisabled = (b) => {
       if (btnHeader) btnHeader.disabled = b;
@@ -125,19 +148,21 @@ async function render(container) {
       console.error('Backup error:', e);
       alert('Error generando backup: ' + (e.message || String(e)));
       setBtnDisabled(false);
-      setBtnText('📥 Backup');
+      setBtnText(ic('descargar') + ' Backup');
     }
   }
-  container.querySelector('#backupBtn').addEventListener('click', runBackup);
+  container.querySelector('#backupBtn')?.addEventListener('click', runBackup);
   const backupInline = container.querySelector('#backupBtnInline');
   if (backupInline) backupInline.addEventListener('click', runBackup);
 
-  container.querySelector('#restoreBtn').addEventListener('click', () => openRestoreModal(container));
+  container.querySelector('#restoreBtn')?.addEventListener('click', () => openRestoreModal(container));
 
   try {
-    if (!cache) cache = await sync.listStudents({ includePaused: true });
-    paintStudents(container, cache.filter(s => s.profile?.blocked !== true));
-    paintPaused(container, cache.filter(s => s.profile?.blocked === true));
+    if (!cache) cache = await sync.listStudents({ includePaused: esAdmin() });
+    // El equipo no se ve a sí mismo en el listado (sus datos ya son los suyos).
+    const lista = esAdmin() ? cache : cache.filter(s => s.uid !== auth.uid());
+    paintStudents(container, lista.filter(s => s.profile?.blocked !== true));
+    if (esAdmin()) paintPaused(container, lista.filter(s => s.profile?.blocked === true));
   } catch (e) {
     container.querySelector('#studentsContent').innerHTML = `
       <div class="empty">
@@ -155,6 +180,17 @@ function paintStudents(container, students) {
     const nb = (b.profile?.nombre || b.profile?.email || '').toLowerCase();
     return na.localeCompare(nb, 'es');
   });
+  // Por disciplina: los que no tienen puntuación van siempre al final.
+  if (sortBy !== 'nombre') {
+    const dir = sortBy === 'disc-asc' ? 1 : -1;
+    sorted.sort((a, b) => {
+      const da = disciplinaDe(a).score, db = disciplinaDe(b).score;
+      if (da == null && db == null) return 0;
+      if (da == null) return 1;
+      if (db == null) return -1;
+      return (da - db) * dir;
+    });
+  }
 
   // Filtra por búsqueda (nombre + email, case-insensitive)
   const q = searchQuery.trim().toLowerCase();
@@ -177,7 +213,7 @@ function paintStudents(container, students) {
   if (!students.length) {
     content.innerHTML = `
       <div class="empty">
-        <div class="big">👥</div>
+        <div class="big">${ic('alumnos')}</div>
         <div>Aún no has dado de alta a ningún alumno.</div>
         <div style="margin-top:8px;font-size:11px;color:var(--muted);">Pulsa "Crear nuevo alumno" arriba para empezar.</div>
       </div>
@@ -187,7 +223,7 @@ function paintStudents(container, students) {
 
   content.innerHTML = `
     <div class="admin-search">
-      <input type="search" id="adminSearch" class="form-input" placeholder="🔍 Buscar alumno por nombre o email…" value="${escAttr(searchQuery)}" autocomplete="off">
+      <input type="search" id="adminSearch" class="form-input" placeholder="Buscar alumno por nombre o email…" value="${escAttr(searchQuery)}" autocomplete="off">
       ${q ? `<button class="btn ghost" id="adminSearchClear" title="Limpiar">×</button>` : ''}
     </div>
     ${filtered.length === 0
@@ -197,11 +233,14 @@ function paintStudents(container, students) {
             <th>Nombre</th>
             <th>Email</th>
             <th>Nivel</th>
-            <th title="Puede dar de alta alumnos y ver el listado, sin ver resultados">Crea alumnos</th>
+            ${esAdmin() ? `<th title="Puede dar de alta alumnos y ver el listado, sin ver resultados">Crea alumnos</th>
+            <th title="Equipo de Tradinverso: ve Mis Alumnos, Stats grupales y los datos de todos los alumnos (dashboard, trades, backtesting, cuentas, diario), en solo lectura">Equipo</th>
+            <th title="Estrategia Liquidez activada para este alumno. De serie, solo si tiene trades de Liquidez. Desactivada, no la ve y sus trades de Liquidez no cuentan en sus resultados (no se borran).">Liquidez</th>` : ''}
             <th>Trades</th>
             <th>WR <span style="color:var(--muted);font-weight:400;">(global · estrategias)</span></th>
             <th>P&L acum. <span style="color:var(--muted);font-weight:400;">(sist · real)</span></th>
             <th>P&L mes</th>
+            <th><button type="button" class="th-sort${sortBy !== 'nombre' ? ' on' : ''}" id="sortDisc" title="Cómo ejecuta cada alumno, de 0 a 100: plan, sensación, riesgo, diario y resultado. Pulsa para ordenar.">Disciplina ${sortBy === 'disc-asc' ? '↑' : sortBy === 'disc-desc' ? '↓' : '↕'}</button></th>
             <th>SL</th>
             <th>Alertas</th>
             <th></th>
@@ -211,6 +250,19 @@ function paintStudents(container, students) {
           </tbody>
         </table>`}
   `;
+
+  // Ordenar por disciplina: peor primero → mejor primero → por nombre.
+  content.querySelector('#sortDisc')?.addEventListener('click', () => {
+    sortBy = sortBy === 'nombre' ? 'disc-asc' : sortBy === 'disc-asc' ? 'disc-desc' : 'nombre';
+    paintStudents(container, students);
+  });
+  // La puntuación abre su desglose.
+  content.querySelectorAll('[data-disc-uid]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const stu = students.find(s => s.uid === btn.dataset.discUid);
+      if (stu) openDisciplinaModal(disciplinaDe(stu), stu.profile?.nombre || '');
+    });
+  });
 
   // Búsqueda en vivo (sin re-fetch, solo re-paint)
   const searchEl = content.querySelector('#adminSearch');
@@ -285,6 +337,31 @@ function paintStudents(container, students) {
     });
   });
 
+  // Estrategia Liquidez de cada alumno: se guarda en su perfil y la tabla se
+  // recalcula, porque cambia qué trades cuentan.
+  content.querySelectorAll('[data-liq-uid]').forEach(chk => {
+    chk.addEventListener('change', async () => {
+      const stu = students.find(s => s.uid === chk.dataset.liqUid);
+      if (!stu) return;
+      const liquidez = chk.checked;
+      chk.disabled = true;
+      try {
+        await sync.updateProfile(stu.uid, { liquidez });
+        stu.profile = { ...stu.profile, liquidez };
+        delete stu._disc;
+        resetGrupoCache();   // Stats grupales también cambia
+        // Si es el alumno que se está viendo, su panel cambia también.
+        if (state.viewAsUid === stu.uid) state.viewAsProfile = stu.profile;
+        paintStudents(container, students);
+      } catch (err) {
+        console.error('No se pudo cambiar Liquidez:', err);
+        alert('No se pudo guardar: ' + (err.message || err));
+        chk.checked = !liquidez;
+        chk.disabled = false;
+      }
+    });
+  });
+
   // Permiso de gestor de alumnos (crear alumnos + ver listado, sin resultados).
   content.querySelectorAll('[data-gestor-uid]').forEach(chk => {
     chk.addEventListener('change', async () => {
@@ -302,6 +379,26 @@ function paintStudents(container, students) {
     });
   });
 
+  // Equipo: ve a todos los alumnos en solo lectura. Lo marca solo el admin
+  // (las reglas no dejan que nadie se lo ponga a sí mismo).
+  content.querySelectorAll('[data-equipo-uid]').forEach(chk => {
+    chk.addEventListener('change', async () => {
+      const stu = students.find(s => s.uid === chk.dataset.equipoUid);
+      if (!stu) return;
+      const equipo = chk.checked;
+      chk.disabled = true;
+      try {
+        await sync.updateProfile(stu.uid, { equipo });
+        stu.profile = { ...stu.profile, equipo };
+      } catch (err) {
+        console.error('No se pudo cambiar el permiso de equipo:', err);
+        alert('No se pudo guardar el permiso: ' + (err.message || err));
+        chk.checked = !equipo;
+      }
+      chk.disabled = false;
+    });
+  });
+
   // Eliminar alumno (soft delete: marca profile.blocked).
   content.querySelectorAll('[data-pause-uid]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -316,21 +413,26 @@ function escAttr(s) {
 }
 
 function row(s) {
-  const counts = tradeCounts(s.trades);
-  const wr = winrate(s.trades);
-  const pnl = pnlPct(s.trades);
-  const pnlReal = pnlPctReal(s.trades);
-  const streak = currentSlStreak(s.trades);
+  const tr = tradesDe(s);
+  // Aquí solo están los trades del journal: un alumno con Liquidez solo en
+  // backtesting sale desmarcado, aunque él la vea activada.
+  const liq = liquidezActivaDe(s.profile, s.trades);
+  const counts = tradeCounts(tr);
+  const wr = winrate(tr);
+  const pnl = pnlPct(tr);
+  const pnlReal = pnlPctReal(tr);
+  const streak = currentSlStreak(tr);
   // Alertas críticas del diagnóstico — s.trades ya está en memoria (listStudents),
   // así que esto no añade ninguna lectura de Firestore.
-  const nAlerts = countDangerAlerts(s.trades);
+  const nAlerts = countDangerAlerts(tr);
+  const disc = disciplinaDe(s);
 
   // WR por estrategia (solo las que tienen trades)
-  const stratBreakdown = ['ZONAS', 'LIQUIDEZ', 'NASDAQ']
+  const stratBreakdown = SHEETS
     .map(sheet => {
-      const sub = s.trades.filter(t => t.sheet === sheet);
+      const sub = tr.filter(t => t.sheet === sheet);
       if (!sub.length) return null;
-      return { letter: sheet[0], wr: winrate(sub) };
+      return { letter: STRATEGIES[sheet].corto, wr: winrate(sub) };
     })
     .filter(Boolean);
   const stratWrText = stratBreakdown.length
@@ -343,7 +445,7 @@ function row(s) {
   // P&L mes actual
   const now = new Date();
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const monthTrades = s.trades.filter(t => (t.date || '').startsWith(ym));
+  const monthTrades = tr.filter(t => (t.date || '').startsWith(ym));
   const pnlMonth = pnlPct(monthTrades);
   const pnlMonthColor = pnlMonth >= 0 ? 'var(--green)' : 'var(--red)';
 
@@ -356,11 +458,12 @@ function row(s) {
   const isViewing = state.viewAsUid === s.uid;
   const trClass = isViewing ? ' style="background:var(--orange-bg);outline:2px solid var(--orange);outline-offset:-2px;"' : '';
   const nameCell = isViewing
-    ? `<strong>${escapeHtml(s.profile.nombre || '–')}</strong> <span style="color:var(--orange);font-family:var(--mono);font-size:10px;">📍 viendo</span>`
+    ? `<strong>${escapeHtml(s.profile.nombre || '–')}</strong> <span style="color:var(--orange);font-family:var(--mono);font-size:10px;">${ic('pin')} viendo</span>`
     : `<strong>${escapeHtml(s.profile.nombre || '–')}</strong>`;
 
   const level = s.profile?.level || '';
-  const levelSel = `
+  const NIVELES = { principiante: 'Principiante', intermedio: 'Intermedio', avanzado: 'Avanzado' };
+  const levelSel = !esAdmin() ? `<span style="color:var(--muted);font-size:12px;">${NIVELES[level] || '—'}</span>` : `
     <select class="admin-level-select" data-level-uid="${s.uid}">
       <option value=""              ${level === ''              ? 'selected' : ''}>— Sin asignar —</option>
       <option value="principiante"  ${level === 'principiante'  ? 'selected' : ''}>Principiante</option>
@@ -371,10 +474,12 @@ function row(s) {
 
   return `
     <tr${trClass}>
-      <td>${nameCell}</td>
+      <td><span class="al-nombre"><span class="al-av">${avatarInner(s.profile, s.profile.nombre || s.profile.email)}</span><span>${nameCell}</span></span></td>
       <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">${escapeHtml(s.profile.email)}</td>
       <td>${levelSel}</td>
-      <td style="text-align:center;"><input type="checkbox" data-gestor-uid="${s.uid}" ${s.profile?.gestor === true ? 'checked' : ''} title="Puede dar de alta alumnos y ver el listado (sin ver resultados)"></td>
+      ${esAdmin() ? `<td style="text-align:center;"><input type="checkbox" data-gestor-uid="${s.uid}" ${s.profile?.gestor === true ? 'checked' : ''} title="Puede dar de alta alumnos y ver el listado (sin ver resultados)"></td>
+      <td style="text-align:center;"><input type="checkbox" data-equipo-uid="${s.uid}" ${s.profile?.equipo === true ? 'checked' : ''} title="Equipo de Tradinverso: ve los datos de todos los alumnos, en solo lectura"></td>
+      <td style="text-align:center;"><input type="checkbox" data-liq-uid="${s.uid}" ${liq ? 'checked' : ''} title="${liq ? 'Usa la estrategia Liquidez: cuenta en sus resultados' : 'Liquidez desactivada: no la ve y no cuenta en sus resultados'}"></td>` : ''}
       <td>${counts.total} <span style="color:var(--muted);font-size:10px;">(${counts.tp}T·${counts.sl}S)</span></td>
       <td>
         <div style="color:${wrColor};font-weight:600;">${counts.total ? fmtPctNoSign(wr, 0) : '–'}</div>
@@ -385,18 +490,23 @@ function row(s) {
         ${counts.total ? `<div style="color:${pnlRealColor};font-family:var(--mono);font-size:10px;margin-top:2px;">real ${fmtPct(pnlReal, 1)}</div>` : ''}
       </td>
       <td style="color:${pnlMonthColor};font-weight:500;">${monthTrades.length ? fmtPct(pnlMonth, 1) : '–'}</td>
+      <td>
+        ${disc.score == null
+          ? `<span style="color:var(--dim);" title="${disc.faltaMarcar ? 'Faltan trades con plan y sensación apuntados' : 'Hacen falta 10 trades'}">–</span>`
+          : `<button type="button" class="disc-pill disc-${disc.nivel.id}" data-disc-uid="${s.uid}" title="${disc.nivel.label} · pulsa para ver el desglose">${disc.score}</button>`}
+      </td>
       <td style="color:${slColor};font-family:var(--mono);font-weight:500;">${streak > 0 ? streak + ' SL' : '–'}</td>
       <td>
         ${nAlerts > 0
-          ? `<button class="alert-count-badge" data-diag-uid="${s.uid}" title="${nAlerts} alerta${nAlerts > 1 ? 's' : ''} crítica${nAlerts > 1 ? 's' : ''} — ver diagnóstico de ${escAttr(s.profile.nombre || s.profile.email)}">🛑 ${nAlerts}</button>`
+          ? `<button class="alert-count-badge" data-diag-uid="${s.uid}" title="${nAlerts} alerta${nAlerts > 1 ? 's' : ''} crítica${nAlerts > 1 ? 's' : ''} — ver diagnóstico de ${escAttr(s.profile.nombre || s.profile.email)}">${ic('aviso')} ${nAlerts}</button>`
           : `<span style="color:var(--dim);">–</span>`}
       </td>
       <td style="text-align:right;white-space:nowrap;">
         ${isViewing
-          ? '<span class="badge st-activa">👁 viendo ahora</span>'
+          ? '<span class="badge st-activa">' + ic('ojo') + ' viendo ahora</span>'
           : `<button class="btn primary" data-view-uid="${s.uid}" style="padding:6px 12px;font-size:11px;">Ver dashboard →</button>`
         }
-        <button class="btn" data-pause-uid="${s.uid}" title="Pausar acceso (no borra nada; se reactiva en Pausados)" style="padding:6px 9px;font-size:13px;margin-left:6px;color:var(--orange);">⏸</button>
+        ${esAdmin() ? `<button class="btn" data-pause-uid="${s.uid}" title="Pausar acceso (no borra nada; se reactiva en Pausados)" style="padding:6px 9px;font-size:13px;margin-left:6px;color:var(--orange);">${ic('pausa')}</button>` : ''}
       </td>
     </tr>
   `;
@@ -496,7 +606,7 @@ function openPauseStudentModal(adminContainer, stu) {
   const email = stu.profile?.email || '';
   const tradeCount = stu.trades?.length || 0;
   openModal({
-    title: '⏸ Pausar acceso',
+    title: ic('pausa') + ' Pausar acceso',
     body: `
       <div style="display:flex;flex-direction:column;gap:12px;white-space:normal;">
         <div style="font-size:13px;line-height:1.55;">
@@ -512,7 +622,7 @@ function openPauseStudentModal(adminContainer, stu) {
     actions: [
       { label: 'Cancelar', onClick: close => close() },
       {
-        label: '⏸ Pausar',
+        label: ic('pausa') + ' Pausar',
         variant: 'danger',
         onClick: async close => {
           const errEl = document.getElementById('modal-root').querySelector('#pauseErr');
@@ -541,7 +651,7 @@ function openDeleteForeverModal(adminContainer, stu) {
   const email = stu.profile?.email || '';
   const nTrades = (stu.trades || []).length;
   openModal({
-    title: '🗑 Eliminar definitivamente',
+    title: ic('papelera') + ' Eliminar definitivamente',
     body: `
       <div style="display:flex;flex-direction:column;gap:12px;white-space:normal;">
         <div style="padding:12px 14px;background:var(--red-bg);border:1px solid rgba(255,71,87,0.4);border-radius:8px;font-size:13px;line-height:1.55;">
@@ -551,7 +661,7 @@ function openDeleteForeverModal(adminContainer, stu) {
           <strong>No se puede deshacer.</strong>
         </div>
         <div style="font-size:12px;color:var(--muted);font-family:var(--mono);line-height:1.6;">
-          Si quieres guardar una copia, cancela y haz antes un <strong>📥 Backup</strong> (incluye a los pausados).
+          Si quieres guardar una copia, cancela y haz antes un <strong>Backup</strong> (incluye a los pausados).
         </div>
         <div class="form-field">
           <label class="form-label">Escribe su email para confirmar</label>
@@ -562,7 +672,7 @@ function openDeleteForeverModal(adminContainer, stu) {
     actions: [
       { label: 'Cancelar', onClick: close => close() },
       {
-        label: '🗑 Eliminar para siempre',
+        label: ic('papelera') + ' Eliminar para siempre',
         variant: 'danger',
         onClick: async close => {
           const root = document.getElementById('modal-root');
@@ -620,7 +730,7 @@ function paintPaused(container, paused) {
   const sorted = [...paused].sort((a, b) =>
     (a.profile?.nombre || a.profile?.email || '').localeCompare(b.profile?.nombre || b.profile?.email || '', 'es'));
   el.innerHTML = `
-    <div class="section-title" style="margin-top:24px;">⏸ Pausados (${paused.length})</div>
+    <div class="section-title" style="margin-top:24px;">${ic('pausa')} Pausados (${paused.length})</div>
     <div class="card table-card">
       <div class="card-sub" style="margin-bottom:10px;">No pueden entrar en la app. Sus datos se conservan: al reactivarlos lo encuentran todo como lo dejaron.</div>
       <table class="data-table">
@@ -634,7 +744,7 @@ function paintPaused(container, paused) {
               <td>${(s.trades || []).length}</td>
               <td style="text-align:right;white-space:nowrap;">
                 <button class="btn primary" data-reactivar-uid="${s.uid}" style="padding:6px 12px;font-size:11px;">▶ Reactivar</button>
-                <button class="btn" data-eliminar-uid="${s.uid}" title="Eliminar definitivamente (borra todos sus datos)" style="padding:6px 9px;font-size:12px;margin-left:6px;color:var(--red);">🗑</button>
+                <button class="btn" data-eliminar-uid="${s.uid}" title="Eliminar definitivamente (borra todos sus datos)" style="padding:6px 9px;font-size:12px;margin-left:6px;color:var(--red);">${ic('papelera')}</button>
               </td>
             </tr>`).join('')}
         </tbody>
@@ -680,7 +790,7 @@ function openRestoreModal(adminContainer) {
 
   openModal({
     title: 'Restaurar desde backup',
-    meta: 'Sube un archivo JSON generado por "📥 Backup"',
+    meta: 'Sube un archivo JSON generado por "Backup"',
     size: 'lg',
     body: `
       <div style="display:flex;flex-direction:column;gap:14px;">

@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 // Backtesting · IMPORTAR — vuelca las plantillas de Sheets de la academia (o
 // cualquier tabla) a la rejilla editable, y de ahí al histórico de backtests.
 //
@@ -12,7 +13,7 @@
 // dedupe: reimportar lo mismo no duplica).
 
 import { state } from '../state.js';
-import { STRATEGIES } from '../utils/strategy-config.js';
+import { STRATEGIES, SHEETS } from '../utils/strategy-config.js';
 import { backtestTabs, BACKTEST_ROUTES } from '../components/backtest-tabs.js';
 import { openModal } from '../components/modal.js';
 import { exportXlsx, stampNow, slug } from '../utils/sheet-export.js';
@@ -66,7 +67,8 @@ const COLS = {
   ],
 };
 
-const SHEETS = ['ZONAS', 'LIQUIDEZ', 'NASDAQ'];
+// NQ Londres usa la misma rejilla que Nasdaq.
+COLS.NQ_LONDRES = COLS.NASDAQ;
 
 // Estado del importador (a nivel de módulo: sobrevive al cambiar de pestaña
 // dentro de la sesión; se limpia al importar).
@@ -75,7 +77,7 @@ let activeSheet = 'ZONAS';
 let lastMsg = null;   // { type: 'ok'|'err', text }
 
 function emptyBuckets() {
-  return { ZONAS: [], LIQUIDEZ: [], NASDAQ: [] };
+  return Object.fromEntries(SHEETS.map(k => [k, []]));
 }
 function emptyRow() {
   return { date: '', open: '', close: '', pair: '', setup: '', zone: '', entry: '', rr: '', pnl: '', res: '', url1: '', url2: '', notas: '' };
@@ -132,7 +134,7 @@ function paint(container) {
         <div class="bti-loader">
           <div class="form-label">Subir CSV (una pestaña por archivo)</div>
           <input class="form-input" type="file" id="btiFile" accept=".csv,text/csv" multiple>
-          <div class="bti-hint">En el Sheet: <b>Archivo → Descargar → CSV</b> de la pestaña que quieras. Detecta sola si es Zonas, Liquidez o Nasdaq.</div>
+          <div class="bti-hint">En el Sheet: <b>Archivo → Descargar → CSV</b> de la pestaña que quieras. Detecta sola si es Zonas, Liquidez o Nasdaq (NQ Nueva York). Para NQ Londres, elige su pestaña antes de pegar las filas.</div>
         </div>
       </div>
       ${lastMsg ? `<div class="import-result ${lastMsg.type}" style="margin-top:12px;">${esc(lastMsg.text)}</div>` : ''}
@@ -177,7 +179,7 @@ function paint(container) {
       <div class="card-title">3 · Importar</div>
       <div class="card-sub">Se importan las filas válidas (✓) de las tres estrategias. Reimportar lo mismo no duplica.</div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap;">
-        <button class="btn primary" id="btiImport" ${totalValid ? '' : 'disabled'}>⬆ Importar ${totalValid} backtest${totalValid !== 1 ? 's' : ''}</button>
+        <button class="btn primary" id="btiImport" ${totalValid ? '' : 'disabled'}>${ic('subir')} Importar ${totalValid} backtest${totalValid !== 1 ? 's' : ''}</button>
         <span class="filter-count">${SHEETS.map(k => `${STRATEGIES[k].label}: ${validCount(k)}`).join(' · ')}</span>
       </div>
     </div>
@@ -188,13 +190,13 @@ function paint(container) {
         <div class="setting-info">
           <div class="setting-label">Exportar a Excel (.xlsx)</div>
           <div class="setting-desc">
-            Archivo con <strong>3 pestañas</strong> (Zonas · Liquidez · Nasdaq) y el mismo orden de columnas
+            Archivo con <strong>una pestaña por estrategia</strong> y el mismo orden de columnas
             que la plantilla de la academia, así que se puede volver a importar tal cual.
             Solo backtests — tu journal real se exporta desde <strong>Ajustes</strong>.
           </div>
         </div>
         <div class="setting-control" style="display:flex;justify-content:flex-end;">
-          <button class="btn primary" id="btiExport" ${stored.total ? '' : 'disabled'}>📊 Descargar Excel (${stored.total})</button>
+          <button class="btn primary" id="btiExport" ${stored.total ? '' : 'disabled'}>${ic('tabla')} Descargar Excel (${stored.total})</button>
         </div>
       </div>
     </div>

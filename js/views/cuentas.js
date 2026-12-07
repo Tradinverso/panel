@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 // Vista lista de cuentas. Muestra cards de cada cuenta con resumen rápido
 // y permite filtrar por estado y fase, y crear/editar/borrar cuentas.
 
@@ -15,6 +16,9 @@ import { kpiCard } from '../components/kpi-card.js';
 import { createEquity, createBar } from '../components/charts.js';
 import { renderPills } from '../components/pills.js';
 import { MONTHS_ES_SHORT } from '../utils/date-helpers.js';
+import { firmasHtml, wireFirmas } from '../components/firmas.js';
+import { showToast } from '../components/toast.js';
+import { paradaHoy, limiteSL } from '../utils/breaker.js';
 
 let filterStatus = 'all';
 let filterFase = 'all';
@@ -22,7 +26,7 @@ let filterTipo = 'all';   // 'all' | 'CFD' | 'Futuros'
 
 const FASE_LABEL = { challenge_1: 'Challenge 1ª', challenge_2: 'Challenge 2ª', fondeada: 'Fondeada', propia: 'Capital propio' };
 const STATUS_LABEL = { activa: 'Activa', pausada: 'Pausada', pasada: 'Pasada', perdida: 'Perdida' };
-const STATUS_DOT = { activa: '🟢', pausada: '⏸', pasada: '✓', perdida: '✗' };
+const STATUS_DOT = { activa: '<span class="sdot ok"></span>', pausada: ic('pausa'), pasada: '✓', perdida: '✗' };
 const FASE_CLASS = { challenge_1: 'fase-c1', challenge_2: 'fase-c2', fondeada: 'fase-fond', propia: 'fase-prop' };
 const STATUS_CLASS = { activa: 'st-activa', pausada: 'st-pausada', pasada: 'st-pasada', perdida: 'st-perdida' };
 
@@ -83,12 +87,12 @@ function render(container) {
       : `
         <div class="kpi-grid" id="portfolioKpis"></div>
 
-        <div class="section-title">Cartera</div>
+        ${byType.some(c => state.cuentaConSeguimiento(c)) ? `<div class="section-title">Cartera</div>
         <div class="card" style="margin-bottom:24px;">
           <div class="card-title">Evolución del equity</div>
           <div class="card-sub">Suma de cuentas fondeadas activas</div>
           <div class="chart-wrap" style="height:240px;"><canvas id="portfolioEquity"></canvas></div>
-        </div>
+        </div>` : ''}
 
         <div class="section-title-row">
           <div class="section-title" style="margin:0;">Cuentas</div>
@@ -109,13 +113,15 @@ function render(container) {
             </select>
           </div>
         </div>
-        <div class="cuentas-hint">💡 Para registrar retiros de propfirms anteriores: créalas como cuenta con estado <b>Pasada</b> o <b>Perdida</b> y añade los retiros desde su detalle.</div>
+        <div class="cuentas-hint">${ic('reflexiones')} Para registrar retiros de propfirms anteriores: créalas como cuenta con estado <b>Pasada</b> o <b>Perdida</b> y añade los retiros desde su detalle.</div>
 
         ${sortedFiltered.length
           ? renderGroupedCards(sortedFiltered)
           : '<div class="empty">Ninguna cuenta coincide con los filtros.</div>'}
       `}
+    ${state.viewAsUid ? '' : firmasHtml()}
   `;
+  wireFirmas(container, () => render(container));
 
   // Tab CFD/Futuros
   const tabsEl = container.querySelector('#typeTabs');
@@ -154,7 +160,7 @@ function render(container) {
     requestAnimationFrame(() => {
       const equityCanvas = container.querySelector('#portfolioEquity');
       if (!equityCanvas) return;
-      const curve = portfolioEquityCurve(byType, state.trades);
+      const curve = portfolioEquityCurve(byType.filter(c => state.cuentaConSeguimiento(c)), state.trades);
       createEquity(equityCanvas, [
         { key: 'PORT', label: 'Equity cartera', data: curve },
       ], { formatter: usdAxis });
@@ -213,7 +219,10 @@ function render(container) {
         body: `¿Marcar <strong>${esc(c.empresa)} ${esc(c.numero || '')}</strong> como <strong>quemada</strong> (perdida)? Puedes revertirlo desde Editar.`,
         actions: [
           { label: 'Cancelar', onClick: close => close() },
-          { label: 'Sí, quemada', variant: 'danger', onClick: close => { state.markQuemada(c.id); close(); } },
+          { label: 'Sí, quemada', variant: 'danger', onClick: close => {
+            state.markQuemada(c.id); close();
+            if (!state.viewAsUid) showToast('Cuenta marcada como quemada. Si vas a por otra, abajo tienes las firmas que usamos.', { duration: 6000 });
+          } },
         ],
       });
     });
@@ -222,6 +231,10 @@ function render(container) {
 
 function paintPortfolioKpis(container, cuentas) {
   const s = portfolioStats(cuentas, state.trades);
+  // El profit sale de los trades asignados: solo cuentas con seguimiento. Sin
+  // ninguna, en su sitio va lo retirado (sale de la Contabilidad, no de trades).
+  const conSeg = cuentas.filter(c => state.cuentaConSeguimiento(c));
+  const sSeg = portfolioStats(conSeg, state.trades);
   const kpisEl = container.querySelector('#portfolioKpis');
   if (!kpisEl) return;
   kpisEl.innerHTML = [
@@ -237,11 +250,16 @@ function paintPortfolioKpis(container, cuentas) {
       sub: `${s.countActivasChallenge} challenge${s.countActivasChallenge !== 1 ? 's' : ''} activa${s.countActivasChallenge !== 1 ? 's' : ''}`,
       tone: 'purple',
     }),
-    kpiCard({
+    conSeg.length ? kpiCard({
       label: 'Profit fondeado',
-      value: fmtUsd(s.profitFondeado, true),
+      value: fmtUsd(sSeg.profitFondeado, true),
       sub: 'desde inicio · cuentas activas',
-      tone: s.profitFondeado >= 0 ? 'green' : 'red',
+      tone: sSeg.profitFondeado >= 0 ? 'green' : 'red',
+    }) : kpiCard({
+      label: 'Total retirado',
+      value: fmtUsd(s.totalWithdrawn),
+      sub: 'neto a tu bolsillo · todas las cuentas',
+      tone: 'green',
     }),
   ].join('');
 }
@@ -249,7 +267,7 @@ function paintPortfolioKpis(container, cuentas) {
 function emptyState() {
   return `
     <div class="empty">
-      <div class="big">🏦</div>
+      <div class="big">${ic('banco')}</div>
       <div>Aún no tienes cuentas configuradas.</div>
       <div style="margin-top:8px;font-size:11px;color:var(--muted);">Crea tu primera cuenta para empezar a asignar trades y ver el equity en $.</div>
       <button class="btn primary" onclick="document.getElementById('newCuentaBtn')?.click()" style="margin-top:20px;">+ Crear primera cuenta</button>
@@ -288,10 +306,12 @@ function card(c) {
   const s = accountStats(c, state.trades);
   const isFondeada = c.fase === 'fondeada';
   const adv = advanceInfo(c);
+  // Sin seguimiento de trades (Ajustes → Módulos): ni equity ni stats de trades.
+  const seg = state.cuentaConSeguimiento(c);
   const equityColor = s.equityPct >= 0 ? 'var(--green)' : 'var(--red)';
   const wr = s.tp + s.sl > 0 ? s.wr.toFixed(0) + '%' : '–';
-  const racha = s.currentSlStreak >= 3 ? `🔴 ${s.currentSlStreak} SL`
-              : s.currentSlStreak === 2 ? `🟡 2 SL` : '';
+  const racha = s.currentSlStreak >= 3 ? `<span class="sdot bad"></span> ${s.currentSlStreak} SL`
+              : s.currentSlStreak === 2 ? `<span class="sdot mid"></span> 2 SL` : '';
 
   const stat = (label, value, extra = '') =>
     `<div class="cuenta-stat"><span class="cuenta-stat-l">${label}</span><span class="cuenta-stat-v"${extra}>${value}</span></div>`;
@@ -306,26 +326,28 @@ function card(c) {
       <div class="cuenta-card-head">
         <div class="cuenta-card-id">
           <div class="cuenta-card-title">${esc(c.empresa)} <span class="cc-cap">${fmtCapitalShort(c.capital)}</span></div>
-          <div class="cuenta-card-sub">${c.numero ? '#' + esc(c.numero) + ' · ' : ''}${esc(c.tipo)} · <span class="badge st-${c.status}">${STATUS_DOT[c.status]} ${STATUS_LABEL[c.status]}</span></div>
+          <div class="cuenta-card-sub">${c.numero ? '#' + esc(c.numero) + ' · ' : ''}${esc(c.tipo)} · <span class="badge st-${c.status}">${STATUS_DOT[c.status]} ${STATUS_LABEL[c.status]}</span>${seg && c.status === 'activa' && paradaHoy(c.id) ? ` <span class="badge cc-parada" title="Ha llegado a tu límite de ${limiteSL()} SL del día (cortacircuitos)">Parada hoy</span>` : ''}</div>
         </div>
         <div class="cuenta-card-actions" data-stop>
-          <button class="btn ghost" data-edit-cuenta="${c.id}" title="Editar" data-stop>✏️</button>
+          <button class="btn ghost" data-edit-cuenta="${c.id}" title="Editar" data-stop>${ic('lapiz')}</button>
           <button class="btn ghost danger" data-delete-cuenta="${c.id}" title="Borrar" data-stop>×</button>
         </div>
       </div>
 
-      <div class="cuenta-equity" style="color:${equityColor};">
+      ${seg ? `<div class="cuenta-equity" style="color:${equityColor};">
         ${fmtUsd(s.equityUsd)}
         <span class="cuenta-equity-pct">${s.equityPct >= 0 ? '+' : ''}${s.equityPct.toFixed(2)}%</span>
-      </div>
+      </div>` : ''}
 
       <div class="cuenta-stats">
         ${stat('Capital', fmtUsd(s.capital))}
-        ${inactividadStat(c)}
+        ${seg ? inactividadStat(c) : ''}
         ${(c.fase === 'challenge_1' || c.fase === 'challenge_2') ? stat('Objetivo', objText) : (objUsd > 0 ? stat('Objetivo', objText) : '')}
         ${s.ddLimitUsd > 0 ? stat('DD máx', fmtUsd(s.ddLimitUsd)) : ''}
-        ${stat('Trades', `${s.count} · ${wr} WR`)}
-        ${racha ? stat('Racha', racha) : ''}
+        ${seg ? stat('Trades', `${s.count} · ${wr} WR`) : ''}
+        ${seg && racha ? stat('Racha', racha) : ''}
+        ${!seg && s.cost > 0 ? stat('Coste', fmtUsd(s.cost)) : ''}
+        ${!seg && isFondeada ? stat('Retirado', fmtUsd(s.totalWithdrawnNet)) : ''}
       </div>
 
       ${cardFoot(c, adv)}

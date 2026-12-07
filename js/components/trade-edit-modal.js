@@ -2,7 +2,9 @@
 // Reusa la misma estructura de pills + inputs que el formulario de Nuevo Trade,
 // pero compacto en un modal. Al guardar, llama a state.update(id, patch).
 
+import { MOTIVOS_SALIDA, esMotivoManual, motivoPorResultado } from '../utils/strategy-config.js';
 import { state } from '../state.js';
+import { showToast } from './toast.js';
 import { renderPills } from './pills.js';
 import { openModal, closeModal } from './modal.js';
 import { renderCuentaAssign } from './cuenta-assign.js';
@@ -31,20 +33,24 @@ export function openEditTradeModal(trade) {
     pnl_pct: trade.pnl_pct != null ? String(trade.pnl_pct) : '',
     risk_real_pct: trade.risk_real_pct != null ? String(trade.risk_real_pct) : '1',
     plan_followed: trade.plan_followed === true || trade.plan_followed === false ? trade.plan_followed : null,
+    exit_reason: trade.exit_reason || '',
+    post_loss: trade.post_loss === true || trade.post_loss === false ? trade.post_loss : null,
     sensacion: trade.sensacion || '',
     url1: trade.url1 || '',
     url2: trade.url2 || '',
     reflexion: trade.reflexion || '',
     accounts: Array.isArray(trade.accounts) ? trade.accounts.slice() : [],
+    usd_manual: typeof trade.usd_manual === 'number' ? String(trade.usd_manual) : '',
   };
 
   const pipLabel = meta.pipLabel || (trade.sheet === 'ZONAS' ? 'Pips SL' : 'Pip SL');
 
   openModal({
     title: `Editar trade · ${meta.label}`,
+    size: 'lg',   // mismo ancho que Nuevo backtest: caben la etiqueta a la izquierda y los chips
     meta: `${trade.date} · ${trade.pair || ''} · ${trade.setup || ''} · ${trade.result}`,
     body: `
-      <div class="form" style="max-width:none;gap:14px;">
+      <div class="form form-rows" style="max-width:none;gap:14px;">
         ${!meta.pairFixed && meta.models ? `<div class="form-row">
           <div class="form-field" style="grid-column:1/-1;">
             <label class="form-label">Modelo de entrada${trade.model ? ' <span class="required">*</span>' : ''}</label>
@@ -146,6 +152,16 @@ export function openEditTradeModal(trade) {
         </div>
 
         <div class="form-field">
+          <label class="form-label">Motivo de salida <span style="color:var(--muted);font-size:11px;">(TP, SL y BE salen del resultado)</span></label>
+          <div data-field="exit_reason"></div>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label">¿Entrada tras una pérdida?</label>
+          <div data-field="post_loss"></div>
+        </div>
+
+        <div class="form-field">
           <label class="form-label">Sensación al ejecutar</label>
           <div data-field="sensacion"></div>
         </div>
@@ -162,9 +178,14 @@ export function openEditTradeModal(trade) {
           <div><textarea class="form-textarea" data-input="reflexion">${escapeHtml(data.reflexion)}</textarea></div>
         </div>
 
-        <div class="form-field">
+        ${state.haySeguimiento() || (data.accounts || []).length ? `<div class="form-field">
           <label class="form-label">Asignación a cuentas</label>
           <div id="cuentaAssignBoxEdit"></div>
+        </div>` : ''}
+
+        <div class="form-field" id="usdManualEdit"${(data.accounts || []).length ? ' style="display:none;"' : ''}>
+          <label class="form-label">Resultado en $ <span style="color:var(--muted);font-weight:400;">· opcional, si no llevas la cuenta en la app</span></label>
+          <input class="form-input" type="number" step="0.01" data-input="usd_manual" value="${escapeAttr(data.usd_manual)}" placeholder="+250 / -120">
         </div>
 
         <div id="editErr" class="auth-error" style="display:none;"></div>
@@ -260,6 +281,17 @@ export function openEditTradeModal(trade) {
       onChange: v => { data.plan_followed = v === 'yes' ? true : v === 'no' ? false : null; },
     });
 
+    renderPills(root.querySelector('[data-field="exit_reason"]'), {
+      name: 'exit_reason', options: MOTIVOS_SALIDA, value: data.exit_reason,
+      onChange: v => { data.exit_reason = v || ''; },
+    });
+    renderPills(root.querySelector('[data-field="post_loss"]'), {
+      name: 'post_loss',
+      options: [{ value: 'yes', label: 'Sí' }, { value: 'no', label: 'No' }],
+      value: data.post_loss === true ? 'yes' : data.post_loss === false ? 'no' : '',
+      onChange: v => { data.post_loss = v === 'yes' ? true : v === 'no' ? false : null; },
+    });
+
     // Inputs (sincronización bidireccional con `data`)
     root.querySelectorAll('[data-input]').forEach(el => {
       el.addEventListener('input', () => {
@@ -278,6 +310,9 @@ export function openEditTradeModal(trade) {
     if (assignBox) {
       caEdit = renderCuentaAssign(assignBox, data.accounts || [], (accs) => {
         data.accounts = accs;
+        // Con cuentas manda su $: el campo a mano se esconde.
+        const usdF = root.querySelector('#usdManualEdit');
+        if (usdF) usdF.style.display = accs.length ? 'none' : '';
       }, {
         getDefaultRisk: () => {
           const n = parseFloat(data.risk_real_pct);
@@ -304,6 +339,8 @@ function doSave(trade, data, close) {
 
   const pnl = parseFloat(data.pnl_pct);
   if (data.pnl_pct === '' || isNaN(pnl)) return showErr('El % P&L tiene que ser un número.');
+  // El % P&L va en R: un valor enorme suele ser pips o dólares y descuadra las estadísticas.
+  if (Math.abs(pnl) > 10) return showErr(`El % P&L va en R (2 = TP de 2R, −1 = SL): ${pnl} no es válido.`);
   if (!data.date) return showErr('Falta la fecha.');
   if (!data.setup) return showErr('Falta el setup (LONG o SHORT).');
   if (data.plan_followed !== true && data.plan_followed !== false) return showErr('Indica si has seguido el plan (Sí o No).');
@@ -335,14 +372,26 @@ function doSave(trade, data, close) {
     pips: data.pips ? parseFloat(data.pips) : null,
     sensacion: data.sensacion || '',
     plan_followed: data.plan_followed === true || data.plan_followed === false ? data.plan_followed : null,
+    // Un cierre manual se respeta; TP / SL / BE siguen al resultado.
+    exit_reason: esMotivoManual(data.exit_reason) ? data.exit_reason : motivoPorResultado(pnl_pct),
+    post_loss: data.post_loss === true || data.post_loss === false ? data.post_loss : null,
     url1: data.url1 || '',
     url2: data.url2 || '',
     reflexion: data.reflexion || '',
     accounts: Array.isArray(data.accounts) ? data.accounts : [],
+    usd_manual: (Array.isArray(data.accounts) && data.accounts.length) ? null : usdOrNull(data.usd_manual),
   };
 
   state.update(trade.id, patch);
   close();
+  showToast('Trade actualizado');
+}
+
+// "250", "-120,5" → número; vacío o no numérico → null.
+function usdOrNull(v) {
+  if (v == null || v === '') return null;
+  const n = parseFloat(String(v).replace(',', '.'));
+  return isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
 function escapeHtml(s) {

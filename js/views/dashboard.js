@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 import { state } from '../state.js';
 import { auth } from '../auth.js';
 import { router } from '../router.js';
@@ -11,25 +12,33 @@ import {
   formatDateShort, MONTHS_ES_SHORT,
 } from '../utils/date-helpers.js';
 import { kpiCard, kpiCardComposite } from '../components/kpi-card.js';
-import { createEquity, createDonut, createBar, createHourBar, createDayBar, createLongShort } from '../components/charts.js';
+import { createEquity, createBar, createHourBar, createDayBar } from '../components/charts.js';
 import { renderHeatmap } from '../components/heatmap.js';
+import { ringSvg } from '../components/ring.js';
+import { STRATEGIES, sheetsVisibles, sheetLabel, sheetCls } from '../utils/strategy-config.js';
+import { openDiarioModal } from '../components/diario-modal.js';
+import { hoy as hoyDiario, estadoDia } from '../utils/diario.js';
+import { puntuacionDisciplina } from '../utils/disciplina.js';
+import { anilloDisciplina, openDisciplinaModal } from '../components/disciplina-modal.js';
+import { buildAlerts } from '../utils/diagnostics.js';
 import { renderPills } from '../components/pills.js';
-import { openModal, closeModal } from '../components/modal.js';
 import { todayStatus } from '../utils/diagnostics.js';
-import { storage } from '../storage.js';
-import { CHECKLIST_ITEMS, currentChecklistKey, dailyChecklistKey, checklistCompleto } from '../utils/checklist-items.js';
+import { checklistProgress } from '../utils/checklist-items.js';
+import { openChecklistModal } from '../components/checklist-modal.js';
+import { periodStats, mondayOf } from '../utils/period-stats.js';
+import { todayLocal } from '../utils/timezone.js';
+import { appearance } from '../appearance.js';
 import {
   newPeriod, monthsOf, inPeriod, clampPeriod, periodHtml, wirePeriod, prevPeriod,
 } from '../components/period-filter.js';
 
-const STRAT_LABELS = { ZONAS: 'Forex, Oro y Oil', LIQUIDEZ: 'EUR/USD', NASDAQ: 'NQ Futuros' };
 
 let dashPeriod = newPeriod();   // rango de meses { from, to }
 let perfMode = 'sistema'; // 'sistema' | 'real'
 let lastUserKey = null;   // detecta cambio de usuario (viewAs) para resetear filtros
 
 function render(container) {
-  const allTrades = state.trades;
+  const allTrades = state.tradesVista;
 
   // Los filtros viven a nivel de módulo: al cambiar de alumno (viewAs) o si el
   // periodo filtrado ya no existe en los datos (wipe/reimport), se resetean.
@@ -51,22 +60,38 @@ function render(container) {
   container.innerHTML = impersonationBanner() + renderShell(allTrades, filtered);
   wireImpersonation(container);
 
-  // Semáforo "Checklist pendiente": pulsable → abre el modal del checklist
+  // Botón "Checklist n/5": abre el pop-up; al cerrarlo se repinta (contador y color).
   const chkBtn = container.querySelector('#semaforoChk');
-  if (chkBtn) chkBtn.addEventListener('click', () => openChecklistModal(container));
+  if (chkBtn) chkBtn.addEventListener('click', () => openChecklistModal(() => {
+    const b = container.querySelector('#semaforoChk');
+    if (b) b.outerHTML = checklistChip();
+    container.querySelector('#semaforoChk')?.addEventListener('click', () => chkBtn.click());
+  }));
+
+  // Chip del diario de hoy: abre el pop-up (plan, trades y revisión).
+  container.querySelector('#diarioChip')?.addEventListener('click', () => openDiarioModal());
 
   wirePeriod(container, dashPeriod, () => render(container), { idFrom: 'dashFrom', idTo: 'dashTo' });
 
-  // Toggle Sistema/Real
+  // Toggle Sistema 1R / Real (en la franja Pulso): cambia todas las cifras de P&L.
   const perfToggleEl = container.querySelector('#perfToggle');
   if (perfToggleEl) {
     renderPills(perfToggleEl, {
       name: 'perfMode',
-      options: [{ value: 'sistema', label: 'Sistema' }, { value: 'real', label: 'Real' }],
+      options: [{ value: 'sistema', label: 'Sistema 1R' }, { value: 'real', label: 'Real' }],
       value: perfMode,
       onChange: v => { perfMode = v; render(container); },
     });
   }
+  // Puntuación de disciplina: abre el desglose.
+  container.querySelector('#pulseDisc')?.addEventListener('click', () => {
+    if (ultimaDisciplina) openDisciplinaModal(ultimaDisciplina, state.viewAsUid && state.viewAsProfile ? (state.viewAsProfile.nombre || '') : '');
+  });
+  // Ocultar / mostrar importes de P&L (preferencia de Apariencia)
+  const hideBtn = container.querySelector('#pulseHide');
+  if (hideBtn) hideBtn.addEventListener('click', () => {
+    appearance.set({ hidePnl: !appearance.get().hidePnl });   // pnl-mask.js repinta la vista
+  });
 
   // KPIs y tablas (HTML puro) se pintan ya.
   paintKpis(container, filtered, allTrades);
@@ -77,10 +102,11 @@ function render(container) {
   // ya está calculado. Crearlos en el mismo tick que el innerHTML provoca que a
   // veces midan tamaño 0 y salgan en blanco hasta refrescar.
   requestAnimationFrame(() => {
-    if (!container.querySelector('#equityChart')) return; // la vista cambió
+    // La vista cambió (#stratGrid solo existe en el Dashboard; #equityChart también lo usa Estrategias).
+    if (!container.querySelector('#stratGrid') || !container.querySelector('#equityChart')) return;
     paintEquity(container, filtered);
     paintMonthly(container, allTrades);
-    ['ZONAS', 'LIQUIDEZ', 'NASDAQ'].forEach(s => paintStrategy(container, s, filtered));
+    sheetsVisibles().forEach(s => paintStrategy(container, s, filtered));
     paintTiming(container, filtered);
     paintDirectionAndPairs(container, filtered);
   });
@@ -89,13 +115,13 @@ function render(container) {
 function impersonationBanner() {
   if (!state.viewAsUid || !state.viewAsProfile) return '';
   const p = state.viewAsProfile;
-  const n = state.trades.length;
+  const n = state.tradesVista.length;
   return `
     <div class="imp-banner">
-      <div class="imp-banner-icon">📝</div>
+      <div class="imp-banner-icon">${ic('nota')}</div>
       <div class="imp-banner-text">
-        Editando como <strong>${escapeHtml(p.nombre || p.email)}</strong>
-        <span class="meta">${n} trades · cualquier cambio se guarda en SU cuenta</span>
+        ${state.soloLectura() ? 'Viendo a' : 'Editando como'} <strong>${escapeHtml(p.nombre || p.email)}</strong>
+        <span class="meta">${n} trades · ${state.soloLectura() ? 'solo lectura: no puedes cambiar sus datos' : 'cualquier cambio se guarda en SU cuenta'}</span>
       </div>
       <button class="btn" id="exitImpBtn">Volver a Mis Alumnos</button>
     </div>
@@ -158,7 +184,7 @@ function emptyState() {
       </div>
     </div>
     <div class="empty">
-      <div class="big">📈</div>
+      <div class="big">${ic('nasdaq')}</div>
       <div>Aún no hay trades${state.readOnly ? '' : '. Importa tu histórico desde Google Sheets o crea un trade nuevo'}.</div>
       ${writableActions}
     </div>
@@ -205,16 +231,17 @@ function renderShell(allTrades, filtered) {
       <div class="page-actions">
         ${periodHtml(months, dashPeriod, { idFrom: 'dashFrom', idTo: 'dashTo' })}
         ${checklistChip()}
+        ${diarioChip()}
         ${semaforoPill(allTrades)}
+        <a class="btn primary" href="#/nuevo">+ Nuevo trade</a>
       </div>
     </div>
 
+    ${pulseStrip(allTrades)}
+
     <div class="kpi-grid" id="kpis"></div>
 
-    <div class="section-title-row">
-      <div class="section-title" style="margin:0;">Rendimiento</div>
-      <div class="perf-toggle" id="perfToggle"></div>
-    </div>
+    <div class="section-title">Rendimiento</div>
     <div class="grid-2-1">
       <div class="card">
         <div class="card-head">
@@ -222,11 +249,9 @@ function renderShell(allTrades, filtered) {
             <div class="card-title">Curva de equity (P&L acumulado)</div>
             <div class="card-sub">Por estrategia · ${perfMode === 'real' ? 'P&L real (riesgo aplicado)' : 'Sistema 1R normalizado'}</div>
           </div>
-          <div style="display:flex;gap:6px;">
-            <span class="strat-pill global">Global</span>
-            <span class="strat-pill zonas">Zonas</span>
-            <span class="strat-pill liquidez">Liquidez</span>
-            <span class="strat-pill nasdaq">Nasdaq</span>
+          <div class="eq-legend" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;" title="Pulsa una estrategia para mostrar u ocultar su línea">
+            <button type="button" class="strat-pill global" data-eq="0">● Global</button>
+            ${sheetsVisibles().map((k, i) => `<button type="button" class="strat-pill ${sheetCls(k)}" data-eq="${i + 1}">● ${sheetLabel(k)}</button>`).join('')}
           </div>
         </div>
         <div class="chart-wrap" style="height:300px;"><canvas id="equityChart"></canvas></div>
@@ -239,12 +264,12 @@ function renderShell(allTrades, filtered) {
     </div>
 
     <div class="section-title">Por estrategia</div>
-    <div class="grid-3" id="stratGrid">
-      ${['ZONAS', 'LIQUIDEZ', 'NASDAQ'].map(s => stratCardShell(s)).join('')}
+    <div class="grid-3 strat-grid n${sheetsVisibles().length}" id="stratGrid">
+      ${sheetsVisibles().map(s => stratCardShell(s)).join('')}
     </div>
 
-    <div class="section-title">Timing</div>
-    <div class="grid-2">
+    <div class="section-title">Timing y dirección</div>
+    <div class="grid-3">
       <div class="card">
         <div class="card-title">Winrate por franja horaria</div>
         <div class="card-sub">Hora de apertura · Línea = nº trades</div>
@@ -255,23 +280,32 @@ function renderShell(allTrades, filtered) {
         <div class="card-sub">WR + nº trades por día</div>
         <div class="chart-wrap" style="height:200px;"><canvas id="dayChart"></canvas></div>
       </div>
+      <div class="card" id="lsCard">
+        <div class="card-title">Long vs Short</div>
+        <div class="card-sub">Winrate y P&L según dirección</div>
+        <div id="lsBody"></div>
+      </div>
     </div>
 
-    <div class="section-title">Mapa de calor</div>
-    <div class="card" style="margin-bottom:24px;">
-      <div class="card-title">WR por día y hora</div>
-      <div class="card-sub">Verde = WR alto · Rojo = WR bajo · Gris = sin trades</div>
-      <div id="heatmap" style="margin-top:14px;"></div>
+    <div class="section-title">Mapa de calor y diagnóstico</div>
+    <div class="grid-2-1">
+      <div class="card">
+        <div class="card-title">WR por día y hora</div>
+        <div class="card-sub">Color fuerte = WR alto · rojo = WR bajo · gris = sin trades</div>
+        <div id="heatmap" style="margin-top:14px;"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div><div class="card-title">Diagnóstico</div><div class="card-sub">Lo más relevante ahora</div></div>
+          <a class="mesa-link" href="#/diagnostico">Todo →</a>
+        </div>
+        <div class="diag-mini" id="diagMini"></div>
+      </div>
     </div>
 
     <div class="section-title">Dirección y pares</div>
     <div class="grid-2">
-      <div class="card">
-        <div class="card-title">Long vs Short por estrategia</div>
-        <div class="card-sub">Winrate según dirección</div>
-        <div class="chart-wrap" style="height:200px;"><canvas id="lsChart"></canvas></div>
-      </div>
-      <div class="card table-card">
+      <div class="card table-card" style="grid-column: 1 / -1;">
         <div class="card-title">Rendimiento por par</div>
         <div class="card-sub">Pares con ≥1 trade</div>
         <table class="data-table"><thead><tr>
@@ -285,9 +319,7 @@ function renderShell(allTrades, filtered) {
       <div class="card-title" style="margin-bottom:14px;">Rachas consecutivas y DD por estrategia y par</div>
       <table class="data-table"><thead><tr>
         <th>Métrica</th><th>Global</th>
-        <th style="color:var(--liquidez)">Liquidez</th>
-        <th style="color:var(--nasdaq)">Nasdaq</th>
-        <th style="color:var(--zonas)">Zonas</th>
+        ${sheetsVisibles().map(k => `<th style="color:${STRATEGIES[k].color}">${sheetLabel(k)}</th>`).join('')}
         <th style="color:var(--pair-gbp)">GBP/USD</th>
         <th style="color:var(--pair-eur)">EUR/USD</th>
         <th style="color:var(--pair-gold)">ORO</th>
@@ -305,20 +337,30 @@ function renderShell(allTrades, filtered) {
   `;
 }
 
+// Tarjeta por estrategia: barra superior del color de la estrategia, nombre y
+// meta, estado, anillo de winrate (conic-gradient) y 4 líneas. Pulsable → la
+// página de esa estrategia.
 function stratCardShell(s) {
-  const cls = { ZONAS: 'zonas', LIQUIDEZ: 'liquidez', NASDAQ: 'nasdaq' }[s];
+  const cls = sheetCls(s);
   return `
-    <div class="card" data-strat="${s}">
-      <div class="card-title">${s.charAt(0) + s.slice(1).toLowerCase()}</div>
-      <div class="card-sub" data-field="sub">– trades</div>
-      <div class="mini-stats">
-        <div><div class="mini-stat-val" data-field="wr" style="color:var(--${cls});">–</div><div class="mini-stat-lbl">Winrate</div></div>
-        <div><div class="mini-stat-val" data-field="pnl" style="color:var(--green);">–</div><div class="mini-stat-lbl">P&L sist.</div></div>
-        <div><div class="mini-stat-val" data-field="pnlReal" style="color:var(--green);">–</div><div class="mini-stat-lbl">P&L real</div></div>
-        <div><div class="mini-stat-val" data-field="pf" style="color:var(--orange);">–</div><div class="mini-stat-lbl">Profit Factor</div></div>
+    <a class="card strat-card ${cls}" data-strat="${s}" href="${STRATEGIES[s].route}" title="Ver análisis de ${sheetLabel(s)}">
+      <div class="strat-head">
+        <div>
+          <div class="card-title">${sheetLabel(s)}</div>
+          <div class="card-sub" data-field="sub">– trades</div>
+        </div>
+        <span class="strat-status" data-field="status">Activa</span>
       </div>
-      <div class="chart-wrap" style="height:130px;"><canvas data-field="donut"></canvas></div>
-    </div>
+      <div class="strat-body">
+        <div class="strat-ring" data-field="ring"><span class="strat-ring-svg" data-field="ringSvg">${ringSvg({ segments: [] })}</span><span data-field="wr">–</span><small>winrate</small></div>
+        <div class="strat-lines">
+          <div><span>P&L sist.</span><b data-field="pnl" class="pnl-value">–</b></div>
+          <div><span>P&L real</span><b data-field="pnlReal" class="pnl-value">–</b></div>
+          <div><span>PF</span><b data-field="pf">–</b></div>
+          <div><span>Trades</span><b data-field="n">–</b></div>
+        </div>
+      </div>
+    </a>
   `;
 }
 
@@ -371,11 +413,19 @@ function paintEquity(container, trades) {
   const curve = perfMode === 'real' ? equityCurveReal : equityCurve;
   const datasets = [
     { key: 'ALL', label: 'Global', data: curve(trades) },
-    { key: 'ZONAS', label: 'Zonas', data: curve(trades.filter(t => t.sheet === 'ZONAS')) },
-    { key: 'LIQUIDEZ', label: 'Liquidez', data: curve(trades.filter(t => t.sheet === 'LIQUIDEZ')) },
-    { key: 'NASDAQ', label: 'Nasdaq', data: curve(trades.filter(t => t.sheet === 'NASDAQ')) },
+    ...sheetsVisibles().map(k => ({ key: k, label: sheetLabel(k), data: curve(trades.filter(t => t.sheet === k)) })),
   ];
-  createEquity(container.querySelector('#equityChart'), datasets);
+  const chart = createEquity(container.querySelector('#equityChart'), datasets);
+  // Leyenda pulsable: muestra u oculta la línea de esa estrategia.
+  container.querySelectorAll('.eq-legend [data-eq]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const i = +btn.dataset.eq;
+      const visible = chart.isDatasetVisible(i);
+      chart.setDatasetVisibility(i, !visible);
+      chart.update();
+      btn.classList.toggle('off', visible);
+    });
+  });
 }
 
 // Semáforo del día: ¿puede operar hoy? SOLO reglas de trading (SL, límites,
@@ -383,9 +433,9 @@ function paintEquity(container, trades) {
 // distintas y antes "Precaución" tapaba el "Checklist pendiente".
 // Siempre evalúa HOY sobre todos los trades (el filtro mes/año no le afecta).
 const SEMAFORO = {
-  ok:   { dot: '🟢', label: 'Vía libre' },
-  warn: { dot: '🟠', label: 'Precaución' },
-  stop: { dot: '🔴', label: 'Hoy no se opera' },
+  ok:   { dot: '<span class="sdot ok"></span>', label: 'Vía libre' },
+  warn: { dot: '<span class="sdot warn"></span>', label: 'Precaución' },
+  stop: { dot: '<span class="sdot bad"></span>', label: 'Hoy no se opera' },
 };
 function semaforoPill(allTrades) {
   const s = todayStatus(allTrades);
@@ -396,64 +446,81 @@ function semaforoPill(allTrades) {
   return `<a class="semaforo ${s.level}" href="#/diagnostico" title="${escapeHtml(title)}">${cfg.dot} ${cfg.label}</a>`;
 }
 
-// Chip del checklist: siempre visible (salvo viewAs) y siempre pulsable.
-// Pendiente = gris llamando a la acción · Hecho = verde discreto.
+// Botón del checklist: "☐ Checklist n/5" en ámbar mientras esté incompleto,
+// "✓ Checklist completo" en verde al terminarlo. Abre el pop-up (checklist-modal.js).
+// También en "Ver como": el checklist es del navegador de quien mira, no del alumno.
 function checklistChip() {
-  if (state.viewAsUid) return '';
-  const hecho = checklistCompleto();
+  const p = checklistProgress();
+  const hecho = p.done === p.total;
   return `<button class="chk-chip ${hecho ? 'done' : 'pending'}" id="semaforoChk"
             title="${hecho ? 'Checklist de esta sesión completado — pulsa para verlo' : 'Pulsa para abrir el checklist pre-sesión'}">
-            ${hecho ? '✓ Checklist' : '☐ Checklist pendiente'}
+            ${hecho ? '✓ Checklist completo' : `☐ Checklist ${p.done}/${p.total}`}
           </button>`;
 }
 
-// ── Checklist pre-sesión (modal) ─────────────────────────────
-// El checklist ya no ocupa el dashboard: vive en la pastilla del semáforo.
-// Al pulsar "Checklist pendiente" se abre este modal; al marcar los 5 puntos
-// se cierra solo y el semáforo pasa a verde. El estado se guarda por TRAMO
-// (currentChecklistKey): se reactiva a medianoche y en las aperturas de
-// Londres y NY, porque hay quien opera dos sesiones.
-function openChecklistModal(container) {
-  const tramoKey = currentChecklistKey();
-  const dailyKey = dailyChecklistKey();
-  const tramoDone = storage.getChecklist(tramoKey);
-  const dailyDone = storage.getChecklist(dailyKey);
-  const marcado = (it, i) => (it.daily ? dailyDone[i] : tramoDone[i]);
-  // SIEMPRE se muestran los 5 puntos. Los diarios ("he dormido bien") ya
-  // respondidos hoy salen pre-marcados — nunca se ocultan: si desaparecieran,
-  // el alumno no sabría por qué (pasó: se marcó tras medianoche y "no estaba").
-  const body = `
-    <div class="card-sub" style="margin-bottom:14px;">
-      Marca los puntos antes de operar. Se reactiva cada día y en las aperturas de Londres y Nueva York.
-    </div>
-    <div class="checklist-items" style="flex-direction:column;gap:12px;">
-      ${CHECKLIST_ITEMS.map((it, i) => `
-        <label class="chk-item ${marcado(it, i) ? 'checked' : ''}">
-          <input type="checkbox" data-chk="${i}" ${marcado(it, i) ? 'checked' : ''}>
-          <span>${it.text}${it.daily ? ' <small style="color:var(--dim);">(una vez al día)</small>' : ''}</span>
-        </label>`).join('')}
+// Diario de hoy: naranja si falta el diario inverso, verde con los dos hechos.
+// En "Ver como" no sale: el diario es del alumno, no de quien mira.
+function diarioChip() {
+  if (state.viewAsUid) return '';
+  const e = estadoDia(hoyDiario());
+  const hecho = e.plan && e.review;
+  // Un solo nombre, "Diario": dentro están el diario inverso y el diario del trader.
+  const txt = hecho ? '✓ Diario' : `✎ Diario ${e.plan ? 1 : 0}/2`;
+  return `<button class="chk-chip ${hecho ? 'done' : !e.plan ? 'pending' : 'mid'}" id="diarioChip" title="${hecho ? 'Diario de hoy completo' : !e.plan ? 'Falta el diario inverso (antes de operar)' : 'Falta el diario del trader (al cerrar)'} · pulsa para abrirlo">${txt}</button>`;
+}
+
+// ── Franja "Pulso" ───────────────────────────────────────────
+// Una sola tarjeta con 4 columnas (hoy · esta semana · mes · últimas 4
+// semanas) + selector Sistema 1R / Real + Ocultar P&L. Sustituye al número
+// hero. Siempre sobre TODOS los trades (el filtro Desde/Hasta no le afecta).
+let ultimaDisciplina = null;   // la que está pintada, para abrir su desglose
+
+function pulseStrip(allTrades) {
+  const today = todayLocal(auth.timezone());
+  const disc = ultimaDisciplina = puntuacionDisciplina(allTrades, state.reflections, today);
+  const monday = mondayOf(today);
+  const monthStart = today.substring(0, 7) + '-01';
+  const d28 = new Date(today + 'T12:00:00'); d28.setDate(d28.getDate() - 27);
+  const from28 = d28.toISOString().substring(0, 10);
+  const cuentas = state.cuentas;
+  const hoy = periodStats(allTrades, cuentas, today, today);
+  const sem = periodStats(allTrades, cuentas, monday, today);
+  const mes = periodStats(allTrades, cuentas, monthStart, today);
+  const w4 = periodStats(allTrades, cuentas, from28, today);
+  const histWr = winrate(allTrades);
+  const pnlOf = s => perfMode === 'real' ? s.pnlReal : s.pnlSistema;
+  const tone = v => v > 0 ? 'green' : (v < 0 ? 'red' : '');
+  const mesNombre = new Date(today + 'T12:00:00').toLocaleDateString('es-ES', { month: 'long' });
+  const wrTxt = s => s.tp + s.sl > 0 ? `${s.wr.toFixed(0)}% WR` : 'sin WR';
+  const nTr = n => `${n} trade${n === 1 ? '' : 's'}`;
+  const w4Delta = w4.tp + w4.sl > 0 ? w4.wr - histWr : null;
+  const hide = appearance.get().hidePnl;
+  const col = (label, value, sub, cls = '') => `
+    <div class="pulse-col">
+      <div class="pulse-label">${label}</div>
+      <div class="pulse-val ${cls} pnl-value">${value}</div>
+      <div class="pulse-sub">${sub}</div>
     </div>`;
-  openModal({
-    title: 'Checklist pre-sesión',
-    body,
-    actions: [{ label: 'Cerrar', onClick: close => { close(); render(container); } }],
-  });
-  const root = document.getElementById('modal-root');
-  root.querySelectorAll('[data-chk]').forEach(input => {
-    input.addEventListener('change', () => {
-      const i = +input.dataset.chk;
-      const esDiario = CHECKLIST_ITEMS[i].daily;
-      const key = esDiario ? dailyKey : tramoKey;
-      const d = storage.getChecklist(key);
-      d[i] = input.checked;
-      storage.setChecklist(key, d);
-      input.closest('.chk-item').classList.toggle('checked', input.checked);
-      if (checklistCompleto()) {
-        closeModal();
-        render(container);   // semáforo a verde al instante
-      }
-    });
-  });
+  return `
+    <div class="card pulse">
+      ${col('Hoy', hoy.count ? fmtPct(pnlOf(hoy)) : '0 trades', hoy.count ? `${nTr(hoy.count)} · ${hoy.tp} TP · ${hoy.sl} SL` : 'Sin trades aún', hoy.count ? tone(pnlOf(hoy)) : 'muted')}
+      ${col('Esta semana', sem.count ? fmtPct(pnlOf(sem)) : '—', sem.count ? `${nTr(sem.count)} · ${wrTxt(sem)}` : 'Sin trades esta semana', tone(pnlOf(sem)))}
+      ${col(mesNombre, mes.count ? fmtPct(pnlOf(mes)) : '—', mes.count ? `${nTr(mes.count)} · ${wrTxt(mes)}` : 'Sin trades este mes', tone(pnlOf(mes)))}
+      ${col('Últimas 4 semanas', w4.tp + w4.sl > 0 ? `${w4.wr.toFixed(0)}% WR` : '—',
+            w4Delta == null ? 'Sin trades' : `vs ${histWr.toFixed(0)}% histórico · ${w4Delta >= 1 ? 'mejorando' : (w4Delta <= -1 ? 'empeorando' : 'estable')}`, 'blue')}
+      <button type="button" class="pulse-col pulse-disc" id="pulseDisc" title="Cómo estás ejecutando, de 0 a 100. Pulsa para ver el desglose.">
+        ${anilloDisciplina(disc, 46)}
+        <span class="pulse-disc-txt">
+          <span class="pulse-label">Disciplina</span>
+          <span class="pulse-disc-niv disc-txt-${disc.nivel.id}">${disc.score == null ? (disc.faltaMarcar ? 'Sin datos' : `Faltan ${disc.falta} trades`) : disc.nivel.label}</span>
+          <span class="pulse-sub">Ver desglose</span>
+        </span>
+      </button>
+      <div class="pulse-tools">
+        <div class="perf-toggle" id="perfToggle"></div>
+        <button type="button" class="pulse-hide" id="pulseHide">${hide ? 'Mostrar P&L' : 'Ocultar P&L'}</button>
+      </div>
+    </div>`;
 }
 
 // Año que muestra el gráfico mensual, o null = todo el histórico.
@@ -490,11 +557,17 @@ function paintStrategy(container, sheet, trades) {
   const c = tradeCounts(sub);
   const subPnl = pnlPct(sub);
   const subPnlReal = pnlPctReal(sub);
-  const wrEl = card.querySelector('[data-field="wr"]');
   const subWr = winrate(sub);
-  wrEl.textContent = fmtPctNoSign(subWr);
-  // Winrate: cian de marca siempre, rojo si < 40%.
-  wrEl.style.color = (c.tp + c.sl) > 0 && subWr < 40 ? 'var(--red)' : 'var(--cyan)';
+  const decisive = c.tp + c.sl;
+  card.querySelector('[data-field="wr"]').textContent = decisive ? fmtPctNoSign(subWr) : '–';
+  // Anillo: verde los TP, rojo los SL y gris los BE (arcos separados, como el
+  // donut de Estrategias); carril vacío si no hay trades. El número del centro
+  // sigue siendo el winrate sin BE.
+  card.querySelector('[data-field="ringSvg"]').innerHTML = ringSvg({ segments: [
+    { value: c.tp, color: 'var(--green)', label: `${c.tp} TP` },
+    { value: c.sl, color: 'var(--red)', label: `${c.sl} SL` },
+    { value: c.be, color: 'var(--dim)', label: `${c.be} BE` },
+  ] });
   const pnlEl = card.querySelector('[data-field="pnl"]');
   pnlEl.textContent = fmtPct(subPnl, 1);
   pnlEl.style.color = subPnl >= 0 ? 'var(--green)' : 'var(--red)';
@@ -502,23 +575,73 @@ function paintStrategy(container, sheet, trades) {
   pnlRealEl.textContent = fmtPct(subPnlReal, 1);
   pnlRealEl.style.color = subPnlReal >= 0 ? 'var(--green)' : 'var(--red)';
   const subPf = profitFactor(sub);
-  card.querySelector('[data-field="pf"]').textContent = isFinite(subPf) ? fmtNum(subPf) : '∞';
-  card.querySelector('[data-field="sub"]').textContent = `${sub.length} trades · ${STRAT_LABELS[sheet]}`;
-  createDonut(card.querySelector('[data-field="donut"]'), c.tp, c.sl, c.be);
+  card.querySelector('[data-field="pf"]').textContent = sub.length ? (isFinite(subPf) ? fmtNum(subPf) : '∞') : '–';
+  card.querySelector('[data-field="n"]').textContent = `${c.tp} TP · ${c.sl} SL · ${c.be} BE`;
+  card.querySelector('[data-field="sub"]').textContent = `${sub.length} trades · ${STRATEGIES[sheet].sub}`;
+  // Estado: "Sin trades" si no hay; "Inactiva" si el último trade es de hace más de 60 días.
+  const last = sub.length ? sub.map(t => t.date).sort().pop() : null;
+  const daysAgo = last ? Math.round((Date.now() - new Date(last + 'T12:00:00').getTime()) / 86400000) : null;
+  const st = card.querySelector('[data-field="status"]');
+  st.textContent = !sub.length ? 'Sin trades' : (daysAgo > 60 ? 'Inactiva' : 'Activa');
+  card.classList.toggle('dim', !sub.length || daysAgo > 60);
 }
 
 function paintTiming(container, trades) {
   createHourBar(container.querySelector('#hourChart'), wrByHour(trades));
   createDayBar(container.querySelector('#dayChart'), wrByDay(trades));
   renderHeatmap(container.querySelector('#heatmap'), trades);
+  paintDiagMini(container, trades);
+}
+
+// Mini-Diagnóstico: los 5 avisos/insights más relevantes (rojo alerta, ámbar
+// aviso, verde insight), con enlace a la vista completa.
+function paintDiagMini(container, trades) {
+  const el = container.querySelector('#diagMini');
+  if (!el) return;
+  const a = buildAlerts(trades, { cuentas: state.cuentas, reflections: state.reflections });
+  const rank = { danger: 0, warning: 1, success: 2 };
+  const all = [...a.tecAlertas, ...a.emoAlertas, ...a.planAlertas, ...a.tecInsights, ...a.emoInsights, ...a.planInsights]
+    .sort((x, y) => (rank[x.type] ?? 9) - (rank[y.type] ?? 9))
+    .slice(0, 5);
+  if (!all.length) {
+    el.innerHTML = `<div class="diag-row"><span class="diag-dot success"></span><div><b>Sin alertas</b><small>Todo en regla según tu plan.</small></div></div>`;
+    return;
+  }
+  el.innerHTML = all.map(x => `
+    <div class="diag-row">
+      <span class="diag-dot ${x.type}"></span>
+      <div><b>${escapeHtml(x.title || '')}</b>${x.body ? `<small>${escapeHtml(x.body)}</small>` : ''}</div>
+    </div>`).join('');
+}
+
+// Long vs Short compacto: WR + barra + nº trades + P&L por dirección, y una
+// mini-tabla WR Long/Short por estrategia (verde ≥ 50 %, rojo si no).
+function paintLongShort(container, trades) {
+  const el = container.querySelector('#lsBody');
+  if (!el) return;
+  const wrColor = (wr, n) => !n ? 'var(--muted)' : (wr >= 50 ? 'var(--green)' : 'var(--red)');
+  const dir = (label, d, realPnl) => `
+    <div class="ls-dir">
+      <div class="ls-dir-head"><b>${label}</b><span style="color:${wrColor(d.wr, d.n)}">${d.n ? fmtPctNoSign(d.wr) : '–'}</span></div>
+      <div class="ls-bar"><div style="width:${d.n ? Math.min(100, d.wr) : 0}%;background:${wrColor(d.wr, d.n)}"></div></div>
+      <div class="ls-dir-sub"><span>${d.n} trade${d.n === 1 ? '' : 's'}</span><span class="pnl-value">sist. ${fmtPct(d.pnl, 1)} · real ${fmtPct(realPnl, 1)}</span></div>
+    </div>`;
+  const all = longVsShort(trades);
+  const realLong = pnlPctReal(trades.filter(t => t.setup === 'LONG'));
+  const realShort = pnlPctReal(trades.filter(t => t.setup === 'SHORT'));
+  const rows = sheetsVisibles().map(sheet => {
+    const d = longVsShort(trades.filter(t => t.sheet === sheet));
+    const cell = x => `<td style="color:${wrColor(x.wr, x.n)}">${x.n ? fmtPctNoSign(x.wr) : '–'}</td>`;
+    return `<tr><td><span class="strat-pill ${sheetCls(sheet)}">${sheetLabel(sheet)}</span></td>${cell(d.long)}${cell(d.short)}</tr>`;
+  }).join('');
+  el.innerHTML = `
+    ${dir('Long', all.long, realLong)}
+    ${dir('Short', all.short, realShort)}
+    <table class="data-table ls-table"><thead><tr><th>WR</th><th>Long</th><th>Short</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function paintDirectionAndPairs(container, trades) {
-  const ls = ['ZONAS', 'LIQUIDEZ', 'NASDAQ'].map(sheet => ({
-    label: sheet.charAt(0) + sheet.slice(1).toLowerCase(),
-    ...longVsShort(trades.filter(t => t.sheet === sheet)),
-  }));
-  createLongShort(container.querySelector('#lsChart'), ls);
+  paintLongShort(container, trades);
 
   // Pairs table — split EUR/USD by strategy when present in both ZONAS and LIQUIDEZ
   const pairKey = t => {
@@ -555,9 +678,8 @@ function paintDirectionAndPairs(container, trades) {
 function paintStreaks(container, trades) {
   const groups = {
     Global: trades,
-    Liquidez: trades.filter(t => t.sheet === 'LIQUIDEZ'),
-    Nasdaq: trades.filter(t => t.sheet === 'NASDAQ'),
-    Zonas: trades.filter(t => t.sheet === 'ZONAS'),
+    // Mismo orden que la cabecera de la tabla.
+    ...Object.fromEntries(sheetsVisibles().map(k => [sheetLabel(k), trades.filter(t => t.sheet === k)])),
     'GBP/USD': trades.filter(t => t.sheet === 'ZONAS' && t.pair === 'GBP/USD'),
     'EUR/USD': trades.filter(t => t.sheet === 'ZONAS' && t.pair === 'EUR/USD'),
     ORO: trades.filter(t => t.sheet === 'ZONAS' && t.pair === 'ORO'),
@@ -584,11 +706,7 @@ function paintStreaks(container, trades) {
 }
 
 function paintDurations(container, trades) {
-  const rows = [
-    ['ZONAS', durationStats(trades.filter(t => t.sheet === 'ZONAS')), 'zonas'],
-    ['LIQUIDEZ', durationStats(trades.filter(t => t.sheet === 'LIQUIDEZ')), 'liquidez'],
-    ['NASDAQ', durationStats(trades.filter(t => t.sheet === 'NASDAQ')), 'nasdaq'],
-  ];
+  const rows = sheetsVisibles().map(k => [sheetLabel(k), durationStats(trades.filter(t => t.sheet === k)), sheetCls(k)]);
   const global = durationStats(trades);
   container.querySelector('#durTbody').innerHTML = rows.map(([name, d, cls]) => `
     <tr>

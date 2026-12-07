@@ -1,3 +1,5 @@
+import { ringSvg } from './ring.js';
+import { STRATEGIES, SHEETS } from '../utils/strategy-config.js';
 // Chart.js wrappers — each destroys any chart on the canvas before creating a new one
 // Charts are destroyed via Chart.getChart(canvas)?.destroy() to avoid memory leaks on re-render.
 // Estilo "Glass Command Center": degradados, curvas suaves, barras redondeadas,
@@ -41,10 +43,25 @@ function grad2(canvas, c0, c1) {
   return g;
 }
 
+// "Ocultar P&L" activo (ver utils/pnl-mask.js): los gráficos de P&L tapan sus
+// cifras (ejes, tooltips y valores sobre las barras) con •••.
+const oculto = () => document.body.classList.contains('hide-pnl');
+const TAPADO = () => '•••';
+
+// Con un tema nuevo (data-skin) las etiquetas van en la letra de la interfaz;
+// en el tema clásico se mantiene DM Mono.
+const hasSkin = () => document.documentElement.hasAttribute('data-skin');
+const uiFont = () => hasSkin() ? (READ('--font') || "'Inter', sans-serif") : "'DM Mono', monospace";
+
+// Radio de barra según el signo: redondeada por el lado que crece desde el 0.
+const BAR_RADIUS = v => v >= 0
+  ? { topLeft: 12, topRight: 12, bottomLeft: 4, bottomRight: 4 }
+  : { topLeft: 4, topRight: 4, bottomLeft: 12, bottomRight: 12 };
+
 function defaults() {
   Chart.defaults.color = READ('--muted');
   Chart.defaults.borderColor = READ('--border');
-  Chart.defaults.font.family = "'DM Mono', monospace";
+  Chart.defaults.font.family = uiFont();
   Chart.defaults.font.size = 11;
   // Tooltips de cristal, legibles (cuerpo en Inter)
   const tt = Chart.defaults.plugins.tooltip;
@@ -55,44 +72,80 @@ function defaults() {
   tt.borderWidth = 1;
   tt.cornerRadius = 10;
   tt.padding = 10;
-  tt.titleFont = { family: "'Inter', sans-serif", weight: '600', size: 12 };
-  tt.bodyFont = { family: "'Inter', sans-serif", size: 12 };
+  tt.titleFont = { family: READ('--font') || "'Inter', sans-serif", weight: '600', size: 12 };
+  tt.bodyFont = { family: READ('--font') || "'Inter', sans-serif", size: 12 };
   tt.usePointStyle = true;
 }
+
+// Fechas 'YYYY-MM-DD' → 'dd/mm' en el eje X (las etiquetas largas no caben).
+const shortDate = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? `${v.slice(8, 10)}/${v.slice(5, 7)}` : v;
+
+// Valor encima (o debajo) de cada barra: 10 px, negrita, del color de la barra.
+const BAR_VALUES = {
+  id: 'tvBarValues',
+  afterDatasetsDraw(chart, _args, opts) {
+    if (oculto()) return;
+    const fmt = opts && opts.fmt ? opts.fmt : (v => v);
+    const { ctx } = chart;
+    const GREEN = READ('--green'), RED = READ('--red');
+    ctx.save();
+    ctx.font = `700 10px ${uiFont()}`;
+    ctx.textAlign = 'center';
+    chart.data.datasets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      const meta = chart.getDatasetMeta(di);
+      meta.data.forEach((bar, i) => {
+        const v = ds.data[i];
+        if (v == null || isNaN(v)) return;
+        ctx.fillStyle = v >= 0 ? GREEN : RED;
+        ctx.textBaseline = v >= 0 ? 'bottom' : 'top';
+        ctx.fillText(fmt(v), bar.x, v >= 0 ? bar.y - 4 : bar.y + 4);
+      });
+    });
+    ctx.restore();
+  },
+};
 
 // Eje X tenue (sin líneas verticales), eje Y con rejilla suave.
 function softScales(yFmt) {
   return {
-    x: { grid: { display: false }, ticks: { maxTicksLimit: 8, autoSkip: true }, border: { display: false } },
+    x: { grid: { display: false }, ticks: { maxTicksLimit: 8, autoSkip: true, callback(v) { return shortDate(this.getLabelForValue(v)); } }, border: { display: false } },
     y: { ticks: yFmt ? { callback: yFmt } : {}, grid: { color: READ('--border') }, border: { display: false } },
   };
 }
 
 export function createEquity(canvas, datasets, opts = {}) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
-  const GREEN = READ('--green'), Z = READ('--zonas'), L = READ('--liquidez'), N = READ('--nasdaq');
-  const palette = { ALL: GREEN, ZONAS: Z, LIQUIDEZ: L, NASDAQ: N, PORT: READ('--cyan') };
-  const fmt = typeof opts.formatter === 'function' ? opts.formatter : (v => v.toFixed(1) + '%');
+  const GREEN = READ('--green');
+  const palette = { ALL: GREEN, PORT: READ('--cyan'), ...Object.fromEntries(SHEETS.map(k => [k, READ(STRATEGIES[k].colorVar)])) };
+  const fmt = oculto() ? TAPADO : (typeof opts.formatter === 'function' ? opts.formatter : (v => v.toFixed(1) + '%'));
   return new Chart(canvas, {
     type: 'line',
     data: {
       datasets: datasets.map(d => {
         const primary = d.key === 'ALL' || d.key === 'PORT';
         const color = palette[d.key] || GREEN;
+        const last = (d.data || []).length - 1;
         return {
           label: d.label,
           data: d.data,
           borderColor: color,
           backgroundColor: primary ? vGrad(canvas, color, 0.30, 0) : 'transparent',
           tension: 0.35,
-          pointRadius: 0,
+          // Punto solo al final de cada línea (relleno tarjeta, borde del color)
+          pointRadius: ctx => ctx.dataIndex === last ? 4 : 0,
+          pointBackgroundColor: READ('--card'),
+          pointBorderColor: color,
+          pointBorderWidth: 2,
           pointHoverRadius: 4,
           pointHoverBackgroundColor: color,
           pointHoverBorderColor: rgba(color, 0.3),
           pointHoverBorderWidth: 6,
-          borderWidth: primary ? 2.5 : 1.5,
-          borderDash: primary ? [] : [4, 3],
+          borderWidth: primary ? 3 : 2,
+          borderDash: primary ? [] : [5, 5],
           fill: primary,
         };
       }),
@@ -109,7 +162,26 @@ export function createEquity(canvas, datasets, opts = {}) {
   });
 }
 
+// Donut TP / SL / BE: la misma rueda SVG de toda la app (components/ring.js),
+// en el sitio del lienzo. Devuelve el elemento pintado.
 export function createDonut(canvas, tp, sl, be) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
+  Chart.getChart(canvas)?.destroy();
+  const box = document.createElement('div');
+  box.className = 'ring-box';
+  box.innerHTML = ringSvg({ segments: [
+    { value: tp, color: 'var(--green)', label: `TP: ${tp}` },
+    { value: sl, color: 'var(--red)', label: `SL: ${sl}` },
+    { value: be, color: 'var(--dim)', label: `BE: ${be}` },
+  ], width: 9 });
+  canvas.replaceWith(box);
+  return box;
+}
+
+// Versión anterior con Chart.js (sin uso: se deja por si se quiere volver).
+export function createDonutChart(canvas, tp, sl, be) {
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
   const DIM = READ('--dim');
@@ -142,31 +214,39 @@ export function createDonut(canvas, tp, sl, be) {
 }
 
 export function createBar(canvas, labels, data, opts = {}) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
   const GREEN = READ('--green'), RED = READ('--red');
-  const colors = data.map(v => v >= 0 ? vGrad(canvas, GREEN, 0.95, 0.35) : vGrad(canvas, RED, 0.95, 0.35));
-  const fmt = typeof opts.formatter === 'function' ? opts.formatter : (v => v + '%');
+  // Degradado vertical color → color al 25 %; radio grande por el lado que crece.
+  const colors = data.map(v => v >= 0 ? vGrad(canvas, GREEN, 1, 0.25) : vGrad(canvas, RED, 0.25, 1));
+  const fmt = oculto() ? TAPADO : (typeof opts.formatter === 'function' ? opts.formatter : (v => v + '%'));
   const { formatter, ...restOpts } = opts;
   return new Chart(canvas, {
     type: 'bar',
-    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 8, borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.82 }] },
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: ctx => BAR_RADIUS(ctx.raw), borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.82 }] },
     options: {
       responsive: true, maintainAspectRatio: false,
+      layout: { padding: { top: 16, bottom: 4 } },
       plugins: {
         legend: { display: false },
         tooltip: { callbacks: { label: ctx => ` ${fmt(ctx.parsed.y)}` } },
+        tvBarValues: { fmt: v => (v > 0 ? '+' : '') + fmt(v) },
       },
       scales: softScales(fmt),
       ...restOpts,
     },
+    plugins: [BAR_VALUES],
   });
 }
 
 export function createHourBar(canvas, hourData) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
-  const GREEN = READ('--green'), RED = READ('--red'), ORANGE = READ('--orange'), BLUE = READ('--cyan');
+  const GREEN = READ('--green'), RED = READ('--red'), BLUE = READ('--cyan');
   return new Chart(canvas, {
     type: 'bar',
     data: {
@@ -175,8 +255,9 @@ export function createHourBar(canvas, hourData) {
         {
           label: 'WR %',
           data: hourData.map(h => +h.wr.toFixed(1)),
-          backgroundColor: hourData.map(h => vGrad(canvas, h.wr >= 55 ? GREEN : h.wr < 42 ? RED : ORANGE, 0.95, 0.3)),
-          borderRadius: 8, borderSkipped: false, yAxisID: 'y', categoryPercentage: 0.7, barPercentage: 0.82,
+          // Verde si WR ≥ 50 %, rojo si no; gris si no hay trades en esa franja.
+          backgroundColor: hourData.map(h => h.n === 0 ? rgba(READ('--dim'), 0.35) : vGrad(canvas, h.wr >= 50 ? GREEN : RED, 1, 0.25)),
+          borderRadius: { topLeft: 12, topRight: 12, bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, yAxisID: 'y', categoryPercentage: 0.7, barPercentage: 0.82,
         },
         {
           label: 'N°',
@@ -205,9 +286,11 @@ export function createHourBar(canvas, hourData) {
 }
 
 export function createDayBar(canvas, dayData) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
-  const GREEN = READ('--green'), RED = READ('--red'), ORANGE = READ('--orange'), BLUE = READ('--cyan');
+  const GREEN = READ('--green'), RED = READ('--red'), BLUE = READ('--cyan');
   return new Chart(canvas, {
     type: 'bar',
     data: {
@@ -216,8 +299,8 @@ export function createDayBar(canvas, dayData) {
         {
           label: 'WR %',
           data: dayData.map(d => +d.wr.toFixed(1)),
-          backgroundColor: dayData.map(d => vGrad(canvas, d.wr >= 55 ? GREEN : d.wr < 48 ? RED : ORANGE, 0.95, 0.3)),
-          borderRadius: 8, borderSkipped: false, yAxisID: 'y', categoryPercentage: 0.7, barPercentage: 0.82,
+          backgroundColor: dayData.map(d => d.n === 0 ? rgba(READ('--dim'), 0.35) : vGrad(canvas, d.wr >= 50 ? GREEN : RED, 1, 0.25)),
+          borderRadius: { topLeft: 12, topRight: 12, bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, yAxisID: 'y', categoryPercentage: 0.7, barPercentage: 0.82,
         },
         {
           label: 'N°',
@@ -244,6 +327,8 @@ export function createDayBar(canvas, dayData) {
 }
 
 export function createLongShort(canvas, lsData) {
+  // Sin lienzo (la vista cambio antes de pintar): no hay nada que dibujar.
+  if (!canvas) return null;
   defaults();
   Chart.getChart(canvas)?.destroy();
   const GREEN = READ('--green'), RED = READ('--red');
@@ -252,13 +337,13 @@ export function createLongShort(canvas, lsData) {
     data: {
       labels: lsData.map(d => d.label),
       datasets: [
-        { label: 'Long', data: lsData.map(d => +d.long.wr.toFixed(1)), backgroundColor: vGrad(canvas, GREEN, 0.95, 0.3), borderRadius: 6, borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.85 },
-        { label: 'Short', data: lsData.map(d => +d.short.wr.toFixed(1)), backgroundColor: vGrad(canvas, RED, 0.95, 0.3), borderRadius: 6, borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.85 },
+        { label: 'Long', data: lsData.map(d => +d.long.wr.toFixed(1)), backgroundColor: vGrad(canvas, GREEN, 1, 0.25), borderRadius: { topLeft: 10, topRight: 10, bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.85 },
+        { label: 'Short', data: lsData.map(d => +d.short.wr.toFixed(1)), backgroundColor: vGrad(canvas, RED, 1, 0.25), borderRadius: { topLeft: 10, topRight: 10, bottomLeft: 4, bottomRight: 4 }, borderSkipped: false, categoryPercentage: 0.7, barPercentage: 0.85 },
       ],
     },
     options: {
       responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 10, boxHeight: 10, padding: 16, usePointStyle: true, font: { family: "'Inter', sans-serif", size: 11 } } } },
+      plugins: { legend: { display: true, position: 'top', labels: { boxWidth: 10, boxHeight: 10, padding: 16, usePointStyle: true, font: { family: uiFont(), size: 11 } } } },
       scales: {
         x: { grid: { display: false }, border: { display: false } },
         y: { ticks: { callback: v => v + '%' }, grid: { color: READ('--border') }, border: { display: false }, min: 0, max: 100 },

@@ -10,6 +10,8 @@ import { sync } from './sync.js';
 import { auth } from './auth.js';
 import { convertTradesTz, DEFAULT_TZ } from './utils/timezone.js';
 import { unidadesRotacion, unidadActiva } from './utils/futures-risk.js';
+import { liquidezActivaDe } from './utils/liquidez.js';
+import { setProveedorLiquidez } from './utils/strategy-config.js';
 
 const SENS_VALID = new Set([
   'Seguro - Confiado',
@@ -93,6 +95,13 @@ function toStrArr(v) {
   return [];
 }
 
+// Número finito o null: acepta "250", "-120,5" o 250.
+function usdManualDe(v) {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+  return isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+
 function sanitizeTrade(t) {
   if (!t) return null;
   const pnl_pct = typeof t.pnl_pct === 'number' ? t.pnl_pct : (parseFloat(t.pnl_pct) || 0);
@@ -130,6 +139,10 @@ function sanitizeTrade(t) {
     risk_real_pct,
     // ¿Se ha seguido el trading plan? true / false / null (no registrado)
     plan_followed: (t.plan_followed === true || t.plan_followed === false) ? t.plan_followed : null,
+    // Motivo de salida ('' = sin indicar) y si fue una entrada tras una pérdida
+    // (true / false / null). Opcionales: los trades anteriores quedan como estaban.
+    exit_reason: typeof t.exit_reason === 'string' ? t.exit_reason.slice(0, 20) : '',
+    post_loss: (t.post_loss === true || t.post_loss === false) ? t.post_loss : null,
     open_hour: t.open_hour != null ? t.open_hour : parseTime(open_str),
     open_str,
     close_str,
@@ -148,6 +161,9 @@ function sanitizeTrade(t) {
     url2: t.url2 || '',
     reflexion: t.reflexion || '',
     accounts,
+    // Resultado en $ escrito a mano, para quien no lleva sus cuentas en la app.
+    // Opcional (null = sin dato). Si el trade tiene cuentas, mandan las cuentas.
+    usd_manual: usdManualDe(t.usd_manual),
     // Huso en el que se escribieron las horas (trades nuevos). Los antiguos no lo
     // tienen: se resuelve con el perfil de su dueño al mostrarlos.
     entry_tz: t.entry_tz || null,
@@ -269,6 +285,8 @@ function sanitizeCuenta(c) {
             date: a.date || new Date().toISOString().substring(0, 10),
             amount: typeof a.amount === 'number' ? a.amount : (parseFloat(a.amount) || 0),
             note: String(a.note || '').trim(),
+            // Cuadre automático de un retiro: se borra con él.
+            ...(a.withdrawalId ? { withdrawalId: String(a.withdrawalId) } : {}),
           }))
       : [],
     notes: String(c.notes || '').trim(),
@@ -375,18 +393,56 @@ function sanitizeTradingPlan(p) {
   return { ...sanitizeDocText(p), protocolos: sanitizeProtocolosList(p.protocolos) };
 }
 
+// Diario del día (utils/diario.js): la reflexión diaria puede llevar, además
+// del texto libre, el diario inverso (antes de operar) y el diario del trader
+// (al cerrar). Son
+// campos opcionales: las reflexiones antiguas (solo `content`) siguen igual.
+const corto = (v, n) => String(v ?? '').slice(0, n);
+function sanitizeDiaPlan(p) {
+  if (!p || typeof p !== 'object') return null;
+  const out = {
+    // Diario inverso: hoy no haré · hoy mejoraré · si pasa X haré Y
+    noHare: corto(p.noHare, 400), mejorare: corto(p.mejorare, 400), siPasa: corto(p.siPasa, 300), hare: corto(p.hare, 300),
+    regla: corto(p.regla, 300), estado: corto(p.estado, 30),
+    at: typeof p.at === 'number' ? p.at : Date.now(), antes: p.antes === true,
+  };
+  const algo = out.noHare.trim() || out.mejorare.trim() || out.siPasa.trim() || out.hare.trim() || out.regla.trim() || out.estado;
+  return algo ? out : null;
+}
+function sanitizeDiaReview(r) {
+  if (!r || typeof r !== 'object') return null;
+  const out = {
+    // Diario del trader: ¿he respetado mi plan? · bien · sabotaje · mejorar mañana
+    plan: corto(r.plan, 20), bien: corto(r.bien, 600), sabotaje: corto(r.sabotaje, 600), mejorar: corto(r.mejorar, 600),
+    leccion: corto(r.leccion, 300),
+    at: typeof r.at === 'number' ? r.at : Date.now(),
+  };
+  const algo = out.plan || out.bien.trim() || out.sabotaje.trim() || out.mejorar.trim() || out.leccion.trim();
+  return algo ? out : null;
+}
+
 function sanitizeReflection(r) {
   if (!r) return null;
   if (!VALID_REFL_TYPE.has(r.type)) return null;
   const period = String(r.period || '').trim();
   if (!period) return null;
-  return {
+  const out = {
     id: r.id || `${r.type}-${period}`,
     type: r.type,
     period,
     content: String(r.content || ''),
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
   };
+  if (r.type === 'daily') {
+    const plan = sanitizeDiaPlan(r.plan), review = sanitizeDiaReview(r.review);
+    if (plan) out.plan = plan;
+    if (review) out.review = review;
+    // Día sin operar (decisión consciente de no abrir ningún trade)
+    if (r.sinOperar && typeof r.sinOperar === 'object') {
+      out.sinOperar = { motivo: corto(r.sinOperar.motivo, 30), at: typeof r.sinOperar.at === 'number' ? r.sinOperar.at : Date.now() };
+    }
+  }
+  return out;
 }
 
 const listeners = new Set();
@@ -395,11 +451,22 @@ function targetUid() {
   return state.viewAsUid || auth.uid();
 }
 
-// readOnly indica que estás viendo a otro usuario (admin viewAs).
-// Permitimos escrituras siempre (van a viewAsUid), pero las views
-// pueden usar el flag para mostrar avisos "estás editando a X".
+// readOnly indica que estás viendo a otro usuario (viewAs). El admin puede
+// escribir en la cuenta del alumno (van a viewAsUid); el EQUIPO no: para él
+// todas las escrituras se cortan aquí, antes de tocar nada (ver ESCRITURAS al
+// final del archivo). Las reglas de Firestore tampoco se lo permitirían.
 function ignoreIfReadOnly(_action) {
-  return false;
+  if (!state.soloLectura()) return false;
+  avisoSoloLectura();
+  return true;
+}
+let avisoVisto = 0;
+function avisoSoloLectura() {
+  if (Date.now() - avisoVisto < 4000) return;   // sin apilar avisos
+  avisoVisto = Date.now();
+  import('./components/toast.js')
+    .then(m => m.showToast('Estás viendo a un alumno en solo lectura: este cambio no se guarda.', { duration: 4500 }))
+    .catch(() => {});
 }
 
 function fireAndForget(p, label) {
@@ -426,6 +493,7 @@ function notifySaveError() {
     setTimeout(() => { el.remove(); saveErrorVisible = false; }, 7000);
   } catch (e) { saveErrorVisible = false; }
 }
+
 
 export const state = {
   trades: [],
@@ -504,7 +572,7 @@ export const state = {
 
   // ── Modo impersonation (admin viendo alumno) ─────────────
   async viewAs(studentUid, profile) {
-    if (!auth.isAdmin()) throw new Error('Solo admin puede ver como alumno');
+    if (!auth.veAlumnos()) throw new Error('Solo el admin o el equipo pueden ver a un alumno');
     this.loading = true;
     this.emit();
     try {
@@ -579,6 +647,11 @@ export const state = {
 
   async exitViewAs() {
     return this.loadFromCloud();
+  },
+
+  // Viendo a un alumno sin poder cambiar nada (equipo). El admin sí puede.
+  soloLectura() {
+    return !!this.viewAsUid && !auth.isAdmin();
   },
 
   // ── Mutaciones ───────────────────────────────────────────
@@ -877,8 +950,49 @@ export const state = {
   riesgoActivo(tipo) {
     const cfg = this.config || {};
     if (cfg.riskModuleEnabled === false) return false;
+    // El riesgo se calcula con los trades asignados: sin seguimiento no hay riesgo.
+    if (!this.seguimientoActivo(tipo)) return false;
     const t = cfg.riskTipos || 'ambos';
     return t === 'ambos' || t === tipo;
+  },
+
+  // Ajustes → Módulos: seguimiento de trades en cuentas ('ambos' por defecto,
+  // 'CFD', 'Futuros' u 'off'). Sin seguimiento, las cuentas de ese tipo no se
+  // ofrecen al apuntar un trade, no salen en la columna Hoy y no enseñan
+  // equity: se quedan para la Contabilidad (fase, compras y retiros). No borra
+  // nada: lo ya asignado vuelve a contar al activarlo.
+  seguimientoActivo(tipo) {
+    const t = (this.config && this.config.seguimientoCuentas) || 'ambos';
+    return t === 'ambos' || t === tipo;
+  },
+  haySeguimiento() {
+    return this.seguimientoActivo('CFD') || this.seguimientoActivo('Futuros');
+  },
+  cuentaConSeguimiento(c) {
+    return !!c && this.seguimientoActivo(c.tipo === 'Futuros' ? 'Futuros' : 'CFD');
+  },
+  // Ajustes → Módulos: la pestaña Contabilidad (activada por defecto).
+  contabilidadActiva() {
+    return !(this.config && this.config.contabilidad === false);
+  },
+
+  // ── Estrategia Liquidez (módulo opcional, ver utils/liquidez.js) ──
+  // El perfil que manda es el del alumno que se está viendo, o el propio.
+  perfilActual() {
+    return (this.viewAsUid && this.viewAsProfile) ? this.viewAsProfile : auth.profile;
+  },
+  // De serie, activa solo si hay trades de Liquidez (journal o backtesting).
+  liquidezActiva() { return liquidezActivaDe(this.perfilActual(), this.trades, this.backtests); },
+  // Trades y backtests para las vistas de RESULTADOS: sin Liquidez si está
+  // desactivada. `trades` y `backtests` siguen completos: los usan guardar,
+  // importar, exportar, el backup y las cuentas (su saldo es dinero real).
+  // Se filtra en cada lectura (sin memoria): los trades se editan en su sitio y
+  // una copia guardada se quedaría vieja.
+  get tradesVista() {
+    return this.liquidezActiva() ? this.trades : this.trades.filter(t => t.sheet !== 'LIQUIDEZ');
+  },
+  get backtestsVista() {
+    return this.liquidezActiva() ? this.backtests : this.backtests.filter(t => t.sheet !== 'LIQUIDEZ');
   },
 
   rotateAfterSL(trade) {
@@ -934,7 +1048,10 @@ export const state = {
   },
 
   // ── Retiros (siempre dentro de una cuenta) ───────────────
-  addWithdrawal(cuentaId, withdrawal) {
+  // `cuadre` (opcional, ± USD): diferencia entre el saldo real tras el retiro y
+  // el que calcula la app. Se guarda como ajuste ligado al retiro, en la misma
+  // escritura, para que el equity quede cuadrado sin el paso manual.
+  addWithdrawal(cuentaId, withdrawal, { cuadre = 0 } = {}) {
     const cuenta = this.cuentas.find(c => c.id === cuentaId);
     if (!cuenta) return null;
     const w = {
@@ -947,16 +1064,23 @@ export const state = {
       note: String(withdrawal.note || '').trim(),
     };
     if (w.amount <= 0) return null;
-    return this.updateCuenta(cuentaId, {
-      withdrawals: [...(cuenta.withdrawals || []), w],
-    });
+    const patch = { withdrawals: [...(cuenta.withdrawals || []), w] };
+    const c = typeof cuadre === 'number' && isFinite(cuadre) ? +cuadre.toFixed(2) : 0;
+    if (Math.abs(c) >= 0.01) {
+      patch.adjustments = [...(cuenta.adjustments || []), {
+        id: uuid(), date: w.date, amount: c, note: 'Cuadre de saldo tras el retiro', withdrawalId: w.id,
+      }];
+    }
+    return this.updateCuenta(cuentaId, patch);
   },
 
   removeWithdrawal(cuentaId, withdrawalId) {
     const cuenta = this.cuentas.find(c => c.id === cuentaId);
     if (!cuenta) return null;
+    // Con el retiro se va también su ajuste de cuadre.
     return this.updateCuenta(cuentaId, {
       withdrawals: (cuenta.withdrawals || []).filter(w => w.id !== withdrawalId),
+      adjustments: (cuenta.adjustments || []).filter(a => a.withdrawalId !== withdrawalId),
     });
   },
 
@@ -1041,10 +1165,18 @@ export const state = {
   },
 
   // ── Reflexiones de psicología ────────────────────────────
-  saveReflection(type, period, content) {
+  // `extra` (solo diarias): { plan, review, sinOperar }. Lo que no se pasa se conserva,
+  // así que guardar el texto libre no borra el plan ni la revisión del día.
+  saveReflection(type, period, content, extra) {
     if (!VALID_REFL_TYPE.has(type) || !period) return null;
     const id = `${type}-${period}`;
-    const r = sanitizeReflection({ id, type, period, content, updatedAt: Date.now() });
+    const prev = this.reflections.find(x => x.id === id) || {};
+    const r = sanitizeReflection({
+      id, type, period, content, updatedAt: Date.now(),
+      plan: extra && 'plan' in extra ? extra.plan : prev.plan,
+      review: extra && 'review' in extra ? extra.review : prev.review,
+      sinOperar: extra && 'sinOperar' in extra ? extra.sinOperar : prev.sinOperar,
+    });
     if (!r) return null;
     const i = this.reflections.findIndex(x => x.id === id);
     if (i >= 0) this.reflections[i] = r;
@@ -1146,4 +1278,33 @@ export const state = {
 
 function dedupKey(t) {
   return `${t.sheet}|${t.date}|${t.open_str || ''}|${t.pair || ''}|${t.setup || ''}`;
+}
+
+// Las vistas preguntan a strategy-config qué estrategias enseñar; la respuesta
+// depende del perfil, que vive aquí.
+setProveedorLiquidez(() => state.liquidezActiva());
+
+// ── Solo lectura del equipo ──────────────────────────────────
+// Cada método que escribe en Firestore pasa antes por ignoreIfReadOnly: viendo
+// a un alumno, el equipo no cambia nada (ni en pantalla ni en la nube). El
+// valor que se devuelve es el «no se hizo nada» de cada método.
+const ESCRITURAS = {
+  clasificarModelosLiquidez: undefined, add: null, addBacktest: null, updateBacktest: null,
+  removeBacktest: undefined, removeBacktestsBySheet: 0, removeNotTakenBacktests: 0, wipeAllBacktests: 0,
+  addBacktestsMany: { added: 0, dup: 0 }, addMany: { added: 0, dup: 0 }, remove: undefined, update: null,
+  removeBySheet: 0, replaceAll: undefined, addCuenta: null, updateCuenta: null, deleteCuenta: undefined,
+  saveReflection: null, deleteReflection: undefined, addPerfil: null, updatePerfil: null,
+  deletePerfil: undefined, setConfig: undefined, saveTradingPlan: undefined,
+};
+for (const [k, vacio] of Object.entries(ESCRITURAS)) {
+  const f = state[k];
+  if (typeof f !== 'function') { console.warn('[state] escritura sin método:', k); continue; }
+  state[k] = function (...args) {
+    if (state.soloLectura()) {
+      // Lo automático (clasificar modelos) se salta sin aviso.
+      if (k !== 'clasificarModelosLiquidez') ignoreIfReadOnly(k);
+      return (vacio && typeof vacio === 'object') ? { ...vacio } : vacio;
+    }
+    return f.apply(this, args);
+  };
 }

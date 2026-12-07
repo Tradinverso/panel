@@ -5,7 +5,7 @@
 import { auth as fbAuth, db, firebaseConfig } from './firebase.js';
 import {
   onAuthStateChanged, signInWithEmailAndPassword, signOut as fbSignOut,
-  createUserWithEmailAndPassword, updatePassword, getAuth,
+  createUserWithEmailAndPassword, updatePassword, EmailAuthProvider, reauthenticateWithCredential, deleteUser, getAuth,
   sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -61,6 +61,14 @@ export const auth = {
   // en el dashboard de nadie: las reglas de Firestore solo le dejan leer
   // users/{uid} y users/{uid}/profile, nunca trades ni el resto.
   isGestor() { return !this.isAdmin() && this.profile?.gestor === true; },
+  // Equipo: alumno al que el admin marca en Mis Alumnos para revisar a todos
+  // los alumnos (Mis Alumnos, Stats grupales y «Ver como»), SOLO EN LECTURA.
+  // No crea, pausa ni borra alumnos ni cambia permisos, y no puede tocar los
+  // datos del alumno que está viendo. Las reglas de Firestore le dejan leer
+  // users/{uid}/** y no le dejan marcarse a sí mismo (campo `equipo`).
+  isEquipo() { return !this.isAdmin() && this.profile?.equipo === true; },
+  // ¿Puede ver el listado con resultados y entrar en los alumnos?
+  veAlumnos() { return this.isAdmin() || this.isEquipo(); },
   canManageStudents() { return this.isAdmin() || this.isGestor(); },
   uid() { return this.currentUser?.uid || null; },
   // Huso del usuario LOGUEADO. Sobrevive a viewAs (this.profile nunca se toca al
@@ -125,10 +133,58 @@ export const auth = {
     return updatePassword(this.currentUser, newPassword);
   },
 
+  // Confirma la contraseña actual (Firebase lo exige para cambiarla o para
+  // borrar la cuenta si la sesión no es reciente).
+  async reauth(currentPassword) {
+    if (!this.currentUser) throw new Error('No hay usuario activo');
+    const cred = EmailAuthProvider.credential(this.currentUser.email, currentPassword);
+    return reauthenticateWithCredential(this.currentUser, cred);
+  },
+
+  async changePasswordWithCurrent(currentPassword, newPassword) {
+    await this.reauth(currentPassword);
+    return updatePassword(this.currentUser, newPassword);
+  },
+
+  // Elimina la cuenta propia: primero los datos (hace falta estar autenticado
+  // para borrarlos) y después el usuario de acceso.
+  async deleteOwnAccount(currentPassword) {
+    if (!this.currentUser) throw new Error('No hay usuario activo');
+    if (this.isAdmin()) throw new Error('La cuenta de administración no se puede eliminar desde aquí.');
+    await this.reauth(currentPassword);
+    await sync.deleteOwnData(this.currentUser.uid);
+    await deleteUser(this.currentUser);
+  },
+
   async updateName(nombre) {
     if (!this.currentUser) throw new Error('No hay usuario activo');
     await sync.updateProfile(this.currentUser.uid, { nombre });
     this.profile = { ...this.profile, nombre };
+    this.emit();
+  },
+
+  // Foto de perfil (texto con la imagen ya reducida, ver utils/avatar.js) o
+  // null para quitarla. Siempre en el perfil del usuario logueado.
+  async updatePhoto(foto) {
+    if (!this.currentUser) throw new Error('No hay usuario activo');
+    await sync.updateProfile(this.currentUser.uid, { foto: foto || null });
+    this.profile = { ...this.profile, foto: foto || null };
+    this.emit();
+  },
+
+  // «No volver a mostrar» del aviso al entrar: se guarda en el perfil para que
+  // valga en todos los dispositivos (components/ayuda.js).
+  async ocultarAviso(id) {
+    if (!this.currentUser) throw new Error('No hay usuario activo');
+    this.profile = { ...this.profile, avisoOculto: id };
+    await sync.updateProfile(this.currentUser.uid, { avisoOculto: id });
+  },
+
+  // Estrategia Liquidez activada o desactivada, en el perfil propio.
+  async updateLiquidez(activa) {
+    if (!this.currentUser) throw new Error('No hay usuario activo');
+    await sync.updateProfile(this.currentUser.uid, { liquidez: !!activa });
+    this.profile = { ...this.profile, liquidez: !!activa };
     this.emit();
   },
 

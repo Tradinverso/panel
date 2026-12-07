@@ -1,3 +1,5 @@
+import { sheetLabel, sheetCls } from '../utils/strategy-config.js';
+import { ic } from '../components/icons.js';
 // Detalle de una cuenta concreta. KPIs en $, equity curve, retiros (si fondeada),
 // tabla de trades asignados con su $ P&L individual.
 
@@ -19,7 +21,7 @@ import { todayLocal } from '../utils/timezone.js';
 
 const FASE_LABEL = { challenge_1: 'Challenge 1ª', challenge_2: 'Challenge 2ª', fondeada: 'Fondeada', propia: 'Capital propio' };
 const STATUS_LABEL = { activa: 'Activa', pausada: 'Pausada', pasada: 'Pasada', perdida: 'Perdida' };
-const STATUS_DOT = { activa: '🟢', pausada: '⏸', pasada: '✓', perdida: '✗' };
+const STATUS_DOT = { activa: '<span class="sdot ok"></span>', pausada: ic('pausa'), pasada: '✓', perdida: '✗' };
 
 // Registro de hitos de la cuenta (fases superadas / quemada). Se conserva aunque
 // el profit/WR de esas fases ya no se muestre (se reinician al superar fase).
@@ -73,6 +75,8 @@ function render(container, cuentaId) {
 
   const s = accountStats(cuenta, state.trades);
   const isFondeada = cuenta.fase === 'fondeada';
+  // Sin seguimiento de trades (Ajustes → Módulos): fase, retiros y compras, sin equity.
+  const seg = state.cuentaConSeguimiento(cuenta);
   const isPropia = cuenta.fase === 'propia';
   const adv = advanceInfo(cuenta);
   const items = tradesForAccountPhase(cuenta, state.trades);
@@ -92,25 +96,27 @@ function render(container, cuentaId) {
       </div>
       <div class="page-actions">
         <a class="btn" href="#/cuentas">← Cuentas</a>
+        ${seg ? `<a class="btn" href="#/calendario?cuenta=${encodeURIComponent(cuenta.id)}" title="El calendario con solo los trades y el $ de esta cuenta">${ic('calendario')} Ver calendario</a>` : ''}
         ${adv ? `<button class="btn" id="advanceFaseBtn">${adv.toFondeada ? '★' : '✓'} ${adv.label}</button>` : ''}
         ${(adv && !adv.toFondeada) ? `<button class="btn" id="fondeadaBtn" title="Pasar a Fondeada directamente (saltando la 2ª fase)">★ A Fondeada</button>` : ''}
-        ${cuenta.status !== 'perdida' ? `<button class="btn" id="ajusteEquityBtn" title="Corregir el equity actual (trade sin asignar, varianza de cuenta antigua…)">⚖ Ajustar equity</button>` : ''}
+        ${seg && cuenta.status !== 'perdida' ? `<button class="btn" id="ajusteEquityBtn" title="Corregir el equity actual (trade sin asignar, varianza de cuenta antigua…)">${ic('balanza')} Ajustar equity</button>` : ''}
         ${!isPropia ? `<button class="btn" id="resetCuentaBtn" title="Volver a empezar la cuenta desde el capital (reset de la prop firm)">↺ Reset</button>` : ''}
         ${cuenta.status !== 'perdida' ? `<button class="btn danger" id="quemadaBtn">✗ Quemada</button>` : ''}
-        <button class="btn" id="editCuentaBtn">✏️ Editar</button>
+        <button class="btn" id="editCuentaBtn">${ic('lapiz')} Editar</button>
         <button class="btn danger" id="deleteCuentaBtn">× Borrar</button>
       </div>
     </div>
 
-    ${cuenta.notes ? `<div class="card" style="margin-bottom:20px;"><div class="card-sub" style="margin-bottom:0;">📝 ${esc(cuenta.notes)}</div></div>` : ''}
+    ${cuenta.notes ? `<div class="card" style="margin-bottom:20px;"><div class="card-sub" style="margin-bottom:0;">${ic('nota')} ${esc(cuenta.notes)}</div></div>` : ''}
 
     ${renderPhaseHistory(cuenta)}
 
     <div class="kpi-grid">
       ${kpiCard({ label: 'Capital nominal', value: fmtUsd(s.capital), sub: cuenta.tipo, tone: 'blue' })}
-      ${kpiCard({ label: 'Equity actual', value: fmtUsd(s.equityUsd), sub: signedPct(s.equityPct) + ' vs capital', tone: s.equityPct >= 0 ? 'green' : 'red' })}
-      ${kpiCard({ label: 'Profit total', value: fmtUsd(s.profitTotalUsd, true), sub: signedPct(s.profitTotalPct), tone: s.profitTotalUsd >= 0 ? 'green' : 'red' })}
-      ${s.targetUsd > 0 ? kpiCard({ label: 'Target', value: fmtUsd(s.targetUsd), sub: signedPct(s.targetProgressPct, 0) + ' completado', tone: s.targetProgressPct >= 100 ? 'green' : 'orange' }) : ''}
+      ${seg ? kpiCard({ label: 'Equity actual', value: fmtUsd(s.equityUsd), sub: signedPct(s.equityPct) + ' vs capital', tone: s.equityPct >= 0 ? 'green' : 'red' }) : ''}
+      ${seg ? kpiCard({ label: 'Profit total', value: fmtUsd(s.profitTotalUsd, true), sub: signedPct(s.profitTotalPct), tone: s.profitTotalUsd >= 0 ? 'green' : 'red' }) : ''}
+      ${!seg && cuenta.cost > 0 ? kpiCard({ label: 'Coste', value: fmtUsd(cuenta.cost), sub: 'compras y reintentos', tone: 'orange' }) : ''}
+      ${seg && s.targetUsd > 0 ? kpiCard({ label: 'Target', value: fmtUsd(s.targetUsd), sub: signedPct(s.targetProgressPct, 0) + ' completado', tone: s.targetProgressPct >= 100 ? 'green' : 'orange' }) : ''}
       ${s.ddLimitUsd > 0 ? kpiCard({ label: 'DD máx (firma)', value: fmtUsd(s.ddLimitUsd), sub: s.ddLimitPctOfCapital ? s.ddLimitPctOfCapital.toFixed(1) + '% del capital nominal' : 'límite definido por la firma', tone: 'orange' }) : ''}
       ${isFondeada ? kpiCard({
         label: 'Total retirado',
@@ -118,15 +124,17 @@ function render(container, cuentaId) {
         sub: (cuenta.withdrawals || []).length + ' retiros' + (s.totalCommissions > 0 ? ' · ' + fmtUsd(s.totalCommissions) + ' comisiones' : ''),
         tone: 'purple',
       }) : ''}
-      ${kpiCard({ label: 'Trades', value: s.count, sub: `${s.tp} TP · ${s.sl} SL · ${s.be} BE`, tone: 'orange' })}
-      ${kpiCard({ label: 'Winrate', value: (s.tp + s.sl > 0 ? s.wr.toFixed(0) + '%' : '–'), sub: 'TP / (TP+SL)', tone: (s.tp + s.sl) > 0 && s.wr < 40 ? 'red' : 'blue' })}
-      ${kpiCard({ label: 'Profit Factor', value: isFinite(s.pf) ? s.pf.toFixed(2) : '∞', sub: '$ wins / |$ losses|', tone: 'green' })}
+      ${seg ? kpiCard({ label: 'Trades', value: s.count, sub: `${s.tp} TP · ${s.sl} SL · ${s.be} BE`, tone: 'orange' }) : ''}
+      ${seg ? kpiCard({ label: 'Winrate', value: (s.tp + s.sl > 0 ? s.wr.toFixed(0) + '%' : '–'), sub: 'TP / (TP+SL)', tone: (s.tp + s.sl) > 0 && s.wr < 40 ? 'red' : 'blue' }) : ''}
+      ${seg ? kpiCard({ label: 'Profit Factor', value: isFinite(s.pf) ? s.pf.toFixed(2) : '∞', sub: '$ wins / |$ losses|', tone: 'green' }) : ''}
       ${cuenta.cost > 0 && isFondeada ? kpiCard({ label: 'Net to pocket', value: fmtUsd(s.netToPocket, true), sub: 'retirado − coste', tone: s.netToPocket >= 0 ? 'green' : 'red' }) : ''}
     </div>
 
-    ${(s.targetUsd > 0 || s.maxDdUsd > 0) ? renderProgressBars(s) : ''}
+    ${!seg ? `<div class="cuenta-aviso info"><div>Esta cuenta no lleva el seguimiento de tus trades (Ajustes → Módulos), así que aquí no hay equity ni estadísticas: solo su fase, sus retiros y sus compras.</div></div>` : ''}
 
-    <div class="section-title">Curva de equity</div>
+    ${seg && (s.targetUsd > 0 || s.maxDdUsd > 0) ? renderProgressBars(s) : ''}
+
+    ${seg ? `<div class="section-title">Curva de equity</div>
     <div class="card" style="margin-bottom:20px;">
       <div class="card-title">Evolución del capital ($)</div>
       <div class="card-sub">Cada trade asignado mueve la curva. ${isFondeada ? 'Los retiros aparecen como caídas verticales.' : ''}</div>
@@ -137,17 +145,22 @@ function render(container, cuentaId) {
     <div class="card" style="margin-bottom:24px;">
       <div class="card-title">P&L mensual ($)</div>
       <div class="chart-wrap" style="height:200px;"><canvas id="cuenta-monthly"></canvas></div>
-    </div>` : ''}
+    </div>` : ''}` : ''}
 
+    ${seg && isFondeada && cuenta.status !== 'perdida' && s.retiroSinApuntar > 1 ? `
+      <div class="cuenta-aviso">
+        <div><b>El equity puede salir más bajo de lo real.</b> Has retirado ${fmtUsd(s.retiroSinApuntar)} de beneficio que no está apuntado en trades de esta cuenta, y la app lo ha restado igualmente. Escribe el saldo real y queda cuadrado.</div>
+        <button class="btn primary" id="cuadrarSaldoBtn">Corregir el saldo</button>
+      </div>` : ''}
     ${isFondeada ? renderWithdrawalsSection(cuenta, s) : ''}
 
-    ${renderAjustesSection(cuenta)}
+    ${seg ? renderAjustesSection(cuenta) : ''}
 
-    <div class="section-title">Trades asignados (${items.length})</div>
+    ${seg ? `<div class="section-title">Trades asignados (${items.length})</div>
     ${items.length === 0
       ? '<div class="card empty">Aún no hay trades asignados a esta cuenta. En Nuevo Trade, marca esta cuenta al guardar.</div>'
       : renderAccountTradesTable(items, cuenta)
-    }
+    }` : ''}
   `;
 
   // Wire up
@@ -169,6 +182,9 @@ function render(container, cuentaId) {
   if (advBtn) advBtn.addEventListener('click', () => state.advanceFase(cuenta.id));
   const fondBtn = container.querySelector('#fondeadaBtn');
   if (fondBtn) fondBtn.addEventListener('click', () => state.markFondeada(cuenta.id));
+  container.querySelector('#cuadrarSaldoBtn')?.addEventListener('click', () => {
+    openAjusteModal(cuenta, s, () => render(container, cuentaId));
+  });
   const ajusteBtn = container.querySelector('#ajusteEquityBtn');
   if (ajusteBtn) ajusteBtn.addEventListener('click', () => {
     openAjusteModal(cuenta, s, () => render(container, cuentaId));
@@ -209,7 +225,7 @@ function render(container, cuentaId) {
       const wId = b.dataset.delW;
       openModal({
         title: 'Borrar retiro',
-        body: '¿Seguro que quieres borrar este retiro? Esta acción no se puede deshacer.',
+        body: '¿Seguro que quieres borrar este retiro? Si tenía un ajuste de cuadre, se borra con él. Esta acción no se puede deshacer.',
         actions: [
           { label: 'Cancelar', onClick: c => c() },
           { label: 'Borrar', variant: 'danger', onClick: c => {
@@ -392,14 +408,14 @@ function renderAccountTradesTable(items, cuenta) {
             return `<tr>
               <td>${formatDateShort(t.date)}</td>
               <td>${t.open_str || '–'}</td>
-              <td><span class="strat-pill ${t.sheet === 'ZONAS' ? 'zonas' : t.sheet === 'LIQUIDEZ' ? 'liquidez' : 'nasdaq'}">${t.sheet.charAt(0) + t.sheet.slice(1).toLowerCase()}</span></td>
+              <td><span class="strat-pill ${sheetCls(t.sheet)}">${sheetLabel(t.sheet)}</span></td>
               <td>${esc(t.pair || '–')}</td>
               <td>${esc(t.setup || '–')}</td>
               <td>${esc((Array.isArray(t.zone) ? t.zone.join(' · ') : t.zone) || '–')}</td>
               <td style="color:${pctColor};">${t.pnl_pct >= 0 ? '+' : ''}${t.pnl_pct.toFixed(2)}%</td>
               <td style="color:${usdColor};font-weight:500;">${fmtUsd(usdPnl, true)}</td>
               <td><span class="res-pill res-${t.result.toLowerCase()}">${t.result}</span></td>
-              <td><button class="view-btn" data-id="${t.id}" title="Ver trade completo">👁️</button></td>
+              <td><button class="view-btn" data-id="${t.id}" title="Ver trade completo">${ic('ojo')}</button></td>
             </tr>`;
           }).join('')}
         </tbody>
@@ -415,7 +431,7 @@ function paintEquityChart(container, curve) {
   Chart.getChart(canvas)?.destroy();
   Chart.defaults.color = READ('--muted');
   Chart.defaults.borderColor = READ('--border');
-  Chart.defaults.font.family = "'DM Mono', monospace";
+  Chart.defaults.font.family = READ('--font') || "'Inter', sans-serif";
 
   // Marcar puntos de retiro (naranja) y ajustes manuales (cian)
   const pointBg = curve.map(p => p.type === 'withdrawal' ? READ('--zonas') : p.type === 'adjustment' ? READ('--cyan') : 'transparent');
@@ -442,10 +458,11 @@ function paintEquityChart(container, curve) {
       plugins: {
         legend: { display: false },
         tooltip: {
+          enabled: !document.body.classList.contains('hide-pnl'),
           callbacks: {
             label: ctx => {
               const p = curve[ctx.dataIndex];
-              const t = p.type === 'withdrawal' ? '🔻 Retiro' : p.type === 'start' ? 'Capital inicial' : 'Trade';
+              const t = p.type === 'withdrawal' ? 'Retiro' : p.type === 'start' ? 'Capital inicial' : 'Trade';
               return `${t}: $${ctx.raw.toLocaleString('en-US')}`;
             },
           },
@@ -453,7 +470,7 @@ function paintEquityChart(container, curve) {
       },
       scales: {
         x: { ticks: { maxTicksLimit: 8, autoSkip: true }, grid: { color: READ('--border') } },
-        y: { ticks: { callback: v => '$' + v.toLocaleString('en-US') }, grid: { color: READ('--border') } },
+        y: { ticks: { callback: v => document.body.classList.contains('hide-pnl') ? '$•••' : '$' + v.toLocaleString('en-US') }, grid: { color: READ('--border') } },
       },
     },
   });
@@ -480,7 +497,7 @@ function paintMonthlyChart(container, monthly) {
       plugins: { legend: { display: false } },
       scales: {
         x: { grid: { color: READ('--border') } },
-        y: { ticks: { callback: v => '$' + v.toLocaleString('en-US') }, grid: { color: READ('--border') } },
+        y: { ticks: { callback: v => document.body.classList.contains('hide-pnl') ? '$•••' : '$' + v.toLocaleString('en-US') }, grid: { color: READ('--border') } },
       },
     },
   });
@@ -499,7 +516,7 @@ function renderProgressBars(s) {
     bars.push(`
       <div class="prog-row">
         <div class="prog-head">
-          <span><strong>🎯 Target</strong> · ${fmtUsd(s.profitTotalUsd, true)} de ${fmtUsd(s.targetUsd)}</span>
+          <span><strong>${ic('zonas')} Target</strong> · ${fmtUsd(s.profitTotalUsd, true)} de ${fmtUsd(s.targetUsd)}</span>
           <span style="color:${color};font-weight:600;">${s.targetProgressPct.toFixed(0)}%</span>
         </div>
         <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${color};"></div></div>
@@ -514,7 +531,7 @@ function renderProgressBars(s) {
     bars.push(`
       <div class="prog-row">
         <div class="prog-head">
-          <span><strong>🛑 DD consumido</strong> · ${fmtUsd(s.ddConsumedUsd)} de ${fmtUsd(s.ddLimitUsd)}</span>
+          <span><strong>${ic('stop')} DD consumido</strong> · ${fmtUsd(s.ddConsumedUsd)} de ${fmtUsd(s.ddLimitUsd)}</span>
           <span style="color:${color};font-weight:600;">${s.ddConsumedPct.toFixed(0)}%</span>
         </div>
         <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${color};"></div></div>

@@ -3,10 +3,17 @@
 import './firebase.js';                  // init Firebase ANTES que nada
 import { auth } from './auth.js';
 import { state } from './state.js';
-import { theme } from './theme.js';
+import { appearance } from './appearance.js';
 import { router } from './router.js';
-import { renderSidebar } from './components/sidebar.js';
+import { initPnlMask, syncPnlMask } from './utils/pnl-mask.js';
+import { renderTopbar } from './components/topbar.js';
+import { renderMesa } from './components/mesa.js';
+import { renderFooter } from './components/footer.js';
 import { maybeShowMigrationPrompt } from './components/migrate-modal.js';
+import { maybeShowAviso, iniciarBotonesAyuda } from './components/ayuda.js';
+import { maybeShowRegla } from './components/regla-aviso.js';
+import { openAccountModal, isAccountOpen } from './components/account-modal.js';
+import { initBreaker } from './utils/breaker.js';
 
 import { dashboardView } from './views/dashboard.js';
 import { newTradeView } from './views/new-trade.js';
@@ -15,7 +22,6 @@ import { calendarView } from './views/calendar.js';
 import { diagnosticView } from './views/diagnostic.js';
 import { importView } from './views/import-table.js';
 import { tablaDatosView } from './views/tabla-datos.js';
-import { settingsView } from './views/settings.js';
 import { psicologiaView } from './views/psicologia.js';
 import { loginView } from './views/login.js';
 import { adminView } from './views/admin.js';
@@ -31,17 +37,28 @@ import { contabilidadView } from './views/contabilidad.js';
 import { backtestView } from './views/backtest.js';
 import { backtestImportView } from './views/backtest-import.js';
 
-theme.init();
+// Apariencia (tema, acento, letra…): se aplica antes del primer pintado con lo
+// guardado en este navegador; al entrar se sustituye por lo guardado en la nube.
+appearance.init();
+appearance.onChange(p => {
+  // Solo en la cuenta propia: viendo a un alumno, state.config es el SUYO.
+  if (auth.currentUser && !state.viewAsUid && !state.readOnly) state.setConfig({ appearance: p });
+});
 
 const view = document.getElementById('view');
-const sidebar = document.getElementById('sidebar');
+initPnlMask();
+const topbar = document.getElementById('topbar');
+const mesa = document.getElementById('mesa');
+const footer = document.getElementById('footer');
 
-// ── Sidebar móvil (off-canvas con hamburguesa) ──────────────
-const navToggle = document.getElementById('navToggle');
-const navScrim = document.getElementById('navScrim');
-const closeNav = () => document.body.classList.remove('sidebar-open');
-if (navToggle) navToggle.addEventListener('click', () => document.body.classList.toggle('sidebar-open'));
-if (navScrim) navScrim.addEventListener('click', closeNav);
+// "Chrome" de la app: barra superior + Mesa + pie. Se repintan con cada ruta
+// (ítem activo, cuentas, reloj) y al cambiar auth/state (cada uno se suscribe).
+function renderChrome() {
+  renderTopbar(topbar);
+  renderMesa(mesa);
+  renderFooter(footer);
+  iniciarBotonesAyuda();   // botón «?» de ayuda en el título de cada página (una sola vez)
+}
 
 // Splash mientras Firebase resuelve la sesión inicial
 showSplash();
@@ -52,8 +69,9 @@ router
   .add('#/dashboard',   (_, c) => dashboardView(c))
   .add('#/nuevo',       (_, c) => newTradeView(c))
   .add('#/zonas',       (_, c) => strategyView(c, 'ZONAS'))
-  .add('#/liquidez',    (_, c) => strategyView(c, 'LIQUIDEZ'))
+  .add('#/nq-londres',  (_, c) => strategyView(c, 'NQ_LONDRES'))
   .add('#/nasdaq',      (_, c) => strategyView(c, 'NASDAQ'))
+  .add('#/liquidez',    (_, c) => strategyView(c, 'LIQUIDEZ'))
   .add('#/calendario',  (_, c) => calendarView(c))
   .add('#/diagnostico', (_, c) => diagnosticView(c))
   .add('#/psicologia',  (_, c) => psicologiaView(c))
@@ -61,7 +79,13 @@ router
   .add('#/protocolos',  (_, c) => protocolosView(c))
   .add('#/importar',    (_, c) => importView(c))
   .add('#/tabla',       (_, c) => tablaDatosView(c))
-  .add('#/ajustes',     (_, c) => settingsView(c))
+  // Ajustes ya no es una página: es el pop-up de la cuenta. Si alguien entra
+  // por la URL, se pinta el inicio debajo y se abre el pop-up.
+  .add('#/ajustes',     (_, c) => {
+    const limpiar = auth.isAdmin() && !state.viewAsUid ? adminView(c) : dashboardView(c);
+    if (!isAccountOpen()) openAccountModal('perfil');
+    return limpiar;
+  })
   .add('#/admin',       (_, c) => adminView(c))
   .add('#/grupo',       (_, c) => grupoView(c))
   .add('#/alumnos',     (_, c) => alumnosView(c))
@@ -72,12 +96,23 @@ router
   .add('#/plan',        (_, c) => tradingPlanView(c))
   .add('#/contabilidad', (_, c) => contabilidadView(c))
   .add('#/bt-zonas',    (_, c) => backtestView(c, 'ZONAS'))
-  .add('#/bt-liquidez', (_, c) => backtestView(c, 'LIQUIDEZ'))
+  .add('#/bt-nq-londres', (_, c) => backtestView(c, 'NQ_LONDRES'))
   .add('#/bt-nasdaq',   (_, c) => backtestView(c, 'NASDAQ'))
+  .add('#/bt-liquidez', (_, c) => backtestView(c, 'LIQUIDEZ'))
   .add('#/bt-no-tomados', (_, c) => backtestView(c, 'NO_TOMADOS'))
   .add('#/bt-importar', (_, c) => backtestImportView(c));
 
-router.onChange(() => { renderSidebar(sidebar); closeNav(); });
+router.onChange(() => renderChrome());
+
+// Cualquier elemento con data-account="<sección>" abre el pop-up de la cuenta
+// (botón del usuario y reloj de la barra superior, "Ajustes" del pie…).
+document.addEventListener('click', e => {
+  const el = e.target.closest && e.target.closest('[data-account]');
+  if (!el) return;
+  e.preventDefault();
+  openAccountModal(el.dataset.account || 'perfil');
+});
+initBreaker();
 
 // Cuando cambia el estado de auth: cargar datos + arrancar router
 let started = false;
@@ -93,7 +128,7 @@ auth.on(async () => {
     state.viewAsProfile = null;
     state.readOnly = false;
     state.emit();
-    renderSidebar(sidebar);
+    renderChrome();
     if (!started) { router.start(view, '#/login'); started = true; }
     else { router.go('#/login'); }
     lastUid = null;
@@ -104,11 +139,18 @@ auth.on(async () => {
   if (auth.currentUser.uid !== lastUid) {
     lastUid = auth.currentUser.uid;
     await state.loadFromCloud();
+    // La apariencia guardada en la nube manda sobre la de este navegador.
+    appearance.applyFromCloud(state.config && state.config.appearance);
+    syncPnlMask();   // "Ocultar P&L" guardado en la cuenta
     // Después de cargar, ofrece migrar localStorage si hay datos
     maybeShowMigrationPrompt();
+    // Aviso al entrar (Qué ha cambiado / Primeros pasos) hasta «No volver a mostrar»
+    maybeShowAviso();
+    // Regla del día (una vez al día; si ya hay otro aviso abierto, espera)
+    maybeShowRegla();
   }
 
-  renderSidebar(sidebar);
+  renderChrome();
 
   if (!started) {
     router.start(view, auth.isAdmin() ? '#/admin' : '#/dashboard');
@@ -137,7 +179,7 @@ function showSplash() {
   el.id = 'boot-splash';
   el.className = 'boot-splash';
   el.innerHTML = `
-    <img src="assets/logo.png" alt="Tradinverso" class="splash-logo"
+    <img src="assets/marca/logo-color.svg" alt="Tradinverso" class="splash-logo marca" width="270" height="100"
          onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'brand-logo',textContent:'T'}))">
     <div class="boot-splash-text">Cargando…</div>
   `;

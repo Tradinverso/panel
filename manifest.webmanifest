@@ -1,5 +1,5 @@
 {
-  "name": "Tradinverso · Trading Journal v2.5",
+  "name": "Tradinverso · Trading Journal",
   "short_name": "Tradinverso",
   "description": "Journal de trading con data e IA — psicología y finanzas.",
   "lang": "es",
@@ -7,12 +7,12 @@
   "scope": ".",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0A0E1A",
-  "theme_color": "#0A0E1A",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
-    { "src": "assets/favicon-32.png", "sizes": "32x32", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "assets/marca/favicon-32.png", "sizes": "32x32", "type": "image/png", "purpose": "any" },
+    { "src": "assets/marca/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/marca/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/marca/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

@@ -44,8 +44,18 @@ export const router = {
         window.location.hash = auth.isAdmin() ? '#/admin' : '#/dashboard';
         return;
       }
-      if (ADMIN_ROUTES.has(path) && !auth.isAdmin()) {
+      if (ADMIN_ROUTES.has(path) && !auth.veAlumnos()) {
         window.location.hash = '#/dashboard';
+        return;
+      }
+      // Liquidez retirada o desactivada para este alumno: sus páginas no existen.
+      if ((path === '#/liquidez' || path === '#/bt-liquidez') && !state.liquidezActiva()) {
+        window.location.hash = path === '#/liquidez' ? '#/zonas' : '#/bt-zonas';
+        return;
+      }
+      // Contabilidad desactivada en Ajustes → Módulos.
+      if (path === '#/contabilidad' && !state.contabilidadActiva()) {
+        window.location.hash = '#/cuentas';
         return;
       }
       // Riesgo CFD / Futuros desactivado en Ajustes → a la otra si está activa,

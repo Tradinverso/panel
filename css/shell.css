@@ -1,0 +1,1146 @@
+/* ════════════════════════════════════════════════════════════════
+   Estructura de la página (rediseño nov 2026):
+
+   ┌──────────────────────────────────────────────────────────────┐
+   │ #topbar: logo · navegación en píldora · reloj · Apariencia   │
+   ├──────────────┬───────────────────────────────────────────────┤
+   │ #mesa 260px  │ #view (contenedor redondeado, fondo page-bg)  │
+   │ fija         │ (lo único que se desplaza)                    │
+   ├──────────────┴───────────────────────────────────────────────┤
+   │ #footer: versión · Formación · Calendario económico · Ajustes│
+   └──────────────────────────────────────────────────────────────┘
+   ════════════════════════════════════════════════════════════════ */
+
+body {
+  display: flex; flex-direction: column; min-height: 100vh;
+  padding: 14px; gap: 14px;
+}
+#topbar, #shell, #footer { position: relative; z-index: 1; }
+#shell { display: flex; gap: 14px; align-items: flex-start; flex: 1; }
+/* --mesa-top = donde empieza la columna sin haber bajado (lo pone mesa.js): asi cabe entera tambien arriba del todo */
+#mesa { flex: 0 0 260px; min-width: 240px; position: sticky; top: 14px; max-height: calc(100vh - var(--mesa-top, 71px) - 14px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+body.mesa-closed #mesa { flex: 0 0 58px; min-width: 58px; }
+#view {
+  flex: 1 1 560px; min-width: 0;
+  border-radius: 28px; border: 1px solid var(--line); background: var(--page-bg);
+  padding: var(--pad, 20px) calc(var(--pad, 20px) + 2px);
+}
+:root[data-skin="glass"] #view { backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+#mesa:empty, #topbar:empty, #footer:empty { display: none; }
+
+/* ── Barra superior ─────────────────────────────────────────── */
+#topbar { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; z-index: 5; min-width: 0; }
+/* Encaje en una fila (lo decide topbar.js midiendo): compacto → segunda fila */
+#topbar.tb-solo .tb-brand-text, #topbar.tb-compact .tb-clock-fecha, #topbar.tb-compact .tb-appearance-txt { display: none; }
+#topbar.tb-compact .tb-appearance { width: 36px; height: 36px; padding: 0; justify-content: center; }
+#topbar.tb-compact .tb-viewas span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#topbar.tb-wrap { flex-wrap: wrap; }
+#topbar.tb-wrap .tb-nav { order: 3; margin: 0 auto; flex-wrap: wrap; justify-content: center; }
+#topbar.tb-wrap .tb-brand { margin-right: auto; }
+#topbar.tb-wrap .tb-clock-fecha, #topbar.tb-wrap .tb-appearance-txt { display: revert; }
+#topbar.tb-wrap .tb-brand-text { display: flex; }
+#topbar.tb-wrap .tb-appearance { width: auto; height: auto; padding: 8px 14px; }
+/* La marca (identidad de dic 2026): isotipo + «tradinverso», sin el lema (el
+   manual lo quita por debajo de 200 px). En los temas oscuros, la versión
+   principal: pastilla negra, isotipo en oro e «inverso» en oro. En los claros,
+   la monocroma negra sobre una pastilla como las demás de la barra: sobre
+   blanco el oro no se lee (1,5:1). */
+.tb-brand {
+  display: flex; align-items: center; gap: 10px; flex: none; text-decoration: none;
+  padding: 6px 16px 6px 13px; border-radius: 999px; color: #fff;
+  background: #000; border: 1px solid rgba(255,255,255,.14);
+  transition: border-color var(--dur);
+}
+.tb-brand:hover { border-color: rgba(255,200,58,.6); }
+.tb-marca-simbolo { height: 26px; width: auto; display: block; }
+.tb-brand-text { display: flex; align-items: center; white-space: nowrap; }
+.tb-marca-texto { height: 18px; width: auto; display: block; }
+.tb-brand .en-claro { display: none; }
+:root[data-theme="light"] .tb-brand .en-oscuro { display: none; }
+:root[data-theme="light"] .tb-brand .en-claro { display: block; }
+:root[data-theme="light"] .tb-brand { background: var(--card); border-color: var(--line); color: var(--text); }
+:root[data-theme="light"] .tb-brand:hover { border-color: var(--border-strong); }
+:root[data-skin="glassLight"] .tb-brand { background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.85); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(0,0,0,0.08); }
+#topbar.tb-solo:not(.tb-wrap) .tb-brand { padding: 5px 11px; }
+
+.tb-nav { display: flex; flex-wrap: nowrap; flex: none; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+:root[data-nav="flat"] .tb-nav { background: transparent; border-color: transparent; }
+:root[data-skin="glass"] .tb-nav { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 10px 30px rgba(0,0,0,0.3); }
+:root[data-skin="glassLight"] .tb-nav { background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.85); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 30px rgba(0,0,0,0.08); }
+.tb-item {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 7px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500;
+  color: var(--muted); text-decoration: none; transition: background var(--dur), color var(--dur);
+}
+.tb-item:hover { color: var(--text); background: var(--hover); }
+.tb-item.active { background: var(--text); color: var(--bg); font-weight: 600; }
+:root[data-skin="glass"] .tb-item.active { color: #0b1020; }
+.tb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.tb-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--card2); color: var(--muted); }
+.tb-item.active .tb-badge { background: rgba(0,0,0,0.12); color: inherit; }
+.tb-badge.danger { background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+
+.tb-right { display: flex; align-items: center; gap: 8px; }
+.tb-clock {
+  display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text);
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.tb-clock svg { width: 15px; height: 15px; color: var(--accent); }
+.tb-clock-hora { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+.tb-clock-fecha { font-size: 11px; color: var(--muted); }
+.tb-clock.warn { border-color: var(--orange); color: var(--orange); }
+.tb-clock.warn svg { color: var(--orange); }
+.tb-tool {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--line); background: var(--card); color: var(--text);
+  border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 500; font-family: inherit;
+  transition: background var(--dur), border-color var(--dur);
+}
+.tb-tool:hover { background: var(--hover); border-color: var(--border-strong); }
+.tb-tool.tb-icon { width: 36px; height: 36px; padding: 0; justify-content: center; }
+.tb-tool.tb-icon svg { width: 16px; height: 16px; }
+.tb-tool.tb-icon.active { background: var(--text); color: var(--bg); }
+.tb-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.tb-avatar {
+  width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 1px solid var(--line); font-size: 11px; font-weight: 700; color: var(--text); text-decoration: none;
+}
+.tb-viewas {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-family: inherit;
+  padding: 7px 12px; border-radius: 999px; font-size: 12px;
+  background: var(--orange-bg); border: 1px solid var(--orange); color: var(--orange);
+}
+.tb-viewas svg { width: 14px; height: 14px; }
+.tb-viewas strong { color: var(--text); }
+
+/* ── Mesa abierta ───────────────────────────────────────────── */
+.mesa-head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px; }
+.mesa-title { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.mesa-toggle { border: none; background: transparent; color: var(--muted); font-size: 12px; padding: 0; cursor: pointer; font-family: inherit; }
+.mesa-toggle:hover { color: var(--text); }
+.mesa-card { display: flex; flex-direction: column; gap: 16px; padding: var(--pad, 20px); }
+.mesa-block { display: flex; flex-direction: column; gap: 10px; }
+.mesa-block-head { display: flex; justify-content: space-between; align-items: baseline; }
+.mesa-block-head h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.mesa-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.mesa-muted { font-size: 10px; color: var(--muted); }
+.mesa-link { font-size: 11px; color: var(--muted); text-decoration: none; }
+.mesa-link:hover { color: var(--text); }
+.mesa-sep { height: 1px; background: var(--line); }
+.mesa-acc { display: flex; flex-direction: column; gap: 5px; }
+.mesa-acc-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.mesa-acc-row.sub { font-size: 11px; color: var(--muted); font-weight: 400; }
+.mesa-acc-name { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--green); }
+.mesa-dot.bad { background: var(--red); }
+.mesa-acc-pct { font-variant-numeric: tabular-nums; }
+.mesa-bar { height: 3px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.mesa-bar div { height: 3px; border-radius: 99px; background: var(--accent); }
+.mesa-empty { font-size: 12px; color: var(--muted); }
+.mesa-empty a { color: var(--accent); text-decoration: none; }
+.mesa-rule { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.mesa-rule-sub { font-size: 11px; color: var(--muted); }
+
+/* ── Mesa recogida (barrita de 58 px) ───────────────────────── */
+.mesa-rail { box-sizing: border-box; width: 58px; padding: 12px 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.mesa-rail-open { width: 38px; height: 38px; border-radius: 12px; border: none; background: var(--text); color: var(--bg); font-size: 16px; font-weight: 700; cursor: pointer; }
+:root[data-skin="glass"] .mesa-rail-open { color: #0b1020; }
+.mesa-rail-title { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.mesa-pill { width: 40px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border-radius: 10px; background: var(--card2); }
+.mesa-pill-abbr { font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.mesa-pill-bar { width: 22px; height: 4px; border-radius: 99px; }
+.mesa-pill-sl { font-size: 9px; color: var(--muted); }
+.mesa-rail .mesa-sep { width: 26px; height: 1px; }
+.mesa-ring { width: 40px; height: 40px; border-radius: 50%; border: none; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.mesa-ring span { width: 30px; height: 30px; border-radius: 50%; background: var(--card); display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: var(--text); }
+
+/* ── Pie ────────────────────────────────────────────────────── */
+#footer { display: flex; justify-content: flex-end; align-items: center; gap: 18px; font-size: 12px; color: var(--muted); padding: 0 6px; flex-wrap: wrap; }
+.ft-ver { margin-right: auto; font-size: 11px; color: var(--dim); }
+.ft-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; }
+.ft-link:hover { color: var(--text); }
+.ft-link svg { width: 13px; height: 13px; }
+
+/* ── Franja Pulso (Dashboard) ───────────────────────────────── */
+.pulse { display: flex; align-items: stretch; gap: 0; padding: 14px 6px; margin-bottom: var(--gap, 16px); overflow-x: auto; }
+.pulse-col { flex: 1 1 0; min-width: 130px; padding: 4px 18px; border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.pulse-col:first-child { border-left: 0; }
+.pulse-label { font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.pulse-val { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--text); white-space: nowrap; }
+.pulse-val.green { color: var(--green); } .pulse-val.red { color: var(--red); }
+.pulse-val.blue { color: var(--blue-txt); } .pulse-val.muted { color: var(--muted); }
+.pulse-sub { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.pulse-tools { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 8px; padding: 0 12px 0 18px; border-left: 1px solid var(--line); }
+.pulse-hide { border: none; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; font-family: inherit; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.pulse-hide:hover { color: var(--text); }
+
+/* Ocultar importes de P&L: lo hace js/utils/pnl-mask.js sustituyendo el texto
+   por "•••" (antes era un desenfoque que tapaba también winrates y días). */
+
+/* ── Dashboard: tarjetas por estrategia (anillo de winrate) ─── */
+.strat-card { display: block; text-decoration: none; color: inherit; position: relative; overflow: hidden; cursor: pointer; transition: transform .45s cubic-bezier(.2,.9,.25,1.2), border-color .2s; }
+.strat-card:hover { transform: translateY(-3px); border-color: var(--border-strong); }
+.strat-card::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; }
+.strat-card.zonas::before    { background: linear-gradient(90deg, var(--zonas) 0%, var(--zonas-bg) 55%, transparent 100%); }
+.strat-card.liquidez::before { background: linear-gradient(90deg, var(--liquidez) 0%, var(--liquidez-bg) 55%, transparent 100%); }
+.strat-card.nasdaq::before   { background: linear-gradient(90deg, var(--nasdaq) 0%, var(--nasdaq-bg) 55%, transparent 100%); }
+.strat-card.nqlondres::before { background: linear-gradient(90deg, var(--nqlondres) 0%, var(--nqlondres-bg) 55%, transparent 100%); }
+.strat-card.dim { opacity: .55; }
+.strat-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.strat-head .card-sub { margin-bottom: 0; }
+.strat-status { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--card2); color: var(--muted); white-space: nowrap; }
+.strat-body { display: flex; align-items: center; gap: 18px; }
+.strat-ring { width: 74px; height: 74px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; background: conic-gradient(var(--line) 0 100%); }
+.strat-ring::before { content: ''; position: absolute; width: 56px; height: 56px; border-radius: 50%; background: var(--card); }
+.strat-ring { position: relative; }
+.strat-ring span, .strat-ring small { position: relative; }
+.strat-ring span { font-size: 15px; font-weight: 700; line-height: 1; }
+.strat-ring small { font-size: 8px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-left: 2px; }
+.strat-ring { flex-direction: column; gap: 2px; }
+.strat-lines { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.strat-lines div { display: flex; justify-content: space-between; gap: 10px; }
+.strat-lines span { color: var(--muted); }
+.strat-lines b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Long vs Short compacto */
+.ls-dir { margin-bottom: 12px; }
+.ls-dir-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.ls-dir-head span { font-weight: 700; }
+.ls-bar { height: 8px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.ls-bar div { height: 8px; border-radius: 99px; }
+.ls-dir-sub { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
+.ls-table { margin-top: 6px; }
+.ls-table th, .ls-table td { padding: 6px 4px !important; font-size: 12px !important; }
+
+/* Mini-Diagnóstico */
+.diag-mini { display: flex; flex-direction: column; gap: 10px; }
+.diag-row { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; }
+.diag-row b { display: block; font-weight: 600; line-height: 1.3; }
+.diag-row small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.diag-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: var(--accent); }
+.diag-dot.danger { background: var(--red); }
+.diag-dot.warning { background: var(--warn, var(--orange)); }
+.diag-dot.success { background: var(--green); }
+
+/* ── Pop-up del checklist ───────────────────────────────────── */
+.chk-progress { margin-bottom: 14px; }
+.chk-progress-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 6px; }
+.chk-progress-bar { height: 6px; border-radius: 99px; background: var(--card2); overflow: hidden; }
+.chk-progress-bar div { height: 6px; border-radius: 99px; background: var(--accent); transition: width .25s; }
+.chk-progress-bar div.done { background: var(--green); }
+.chk-list { display: flex; flex-direction: column; gap: 8px; }
+.chk-row {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 12px; border-radius: 14px;
+  background: var(--card2); border: 1px solid transparent; color: var(--text); cursor: pointer; text-align: left; font-family: inherit; font-size: 13.5px;
+  transition: background var(--dur), border-color var(--dur);
+}
+.chk-row:hover { border-color: var(--border-strong); }
+.chk-row .chk-box { width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid var(--border-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; color: transparent; flex: none; }
+.chk-row.on { background: var(--accent-bg); }
+.chk-row.on .chk-box { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chk-row.on .chk-text { color: var(--muted); text-decoration: line-through; }
+.chk-text small { color: var(--dim); }
+.chk-tools { display: flex; gap: 8px; margin-top: 14px; }
+
+/* ── Login (sin barra, Mesa ni pie) ─────────────────────────── */
+body[data-auth="false"] #topbar, body[data-auth="false"] #mesa, body[data-auth="false"] #footer { display: none; }
+body[data-auth="false"] #view { border: 0; background: transparent; padding: 0; }
+
+/* ── Pantallas estrechas ────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .tb-clock-fecha { display: none; }
+}
+@media (max-width: 900px) {
+  body { padding: 10px; gap: 10px; }
+  #topbar { gap: 8px; flex-wrap: wrap; }
+  .tb-nav { flex-wrap: nowrap; flex: 0 0 100%; overflow-x: auto; max-width: 100%; scrollbar-width: none; order: 3; }
+  .tb-nav::-webkit-scrollbar { display: none; }
+  .tb-brand { padding: 4px 13px 4px 10px; }
+  .tb-marca-simbolo { height: 22px; }
+  .tb-marca-texto { height: 14px; }
+  .tb-appearance { padding: 8px 10px; }
+  .tb-appearance { font-size: 0; gap: 0; }
+  #shell { flex-direction: column; gap: 10px; }
+  #mesa, body.mesa-closed #mesa { position: static; max-height: none; flex: none; width: 100%; min-width: 0; }
+  body.mesa-closed .mesa-rail { width: 100%; flex-direction: row; justify-content: flex-start; padding: 8px 10px; gap: 10px; }
+  .mesa-rail-title { writing-mode: horizontal-tb; transform: none; }
+  .mesa-rail .mesa-sep { width: 1px; height: 26px; }
+  #view { padding: 16px 12px; border-radius: 20px; }
+  .pulse-tools { padding-left: 12px; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Fase 3 — Nuevo trade y Plan en dos recuadros
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Nuevo trade: formulario (izq.) + resumen en vivo (dcha.) ── */
+.nt-layout { display: flex; gap: var(--gap, 16px); align-items: flex-start; }
+.nt-main { flex: 3 1 0; min-width: 0; }
+.nt-side { flex: 1 1 0; min-width: 260px; max-width: 360px; position: sticky; top: 14px; }
+.nt-layout .nt-form { max-width: none; gap: var(--gap, 16px); }
+.nt-layout .nt-section { gap: 0; padding: var(--pad, 20px); }
+.nt-layout .nt-section-title { font-family: var(--font); font-size: 11px; font-weight: 700; letter-spacing: .14em; margin-bottom: 6px; }
+/* Fila: etiqueta de 170 px a la izquierda, campo a la derecha, línea entre filas */
+.nt-row { display: flex; gap: 16px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.nt-section-title + .nt-row { border-top: 0; }
+.nt-label { flex: 0 0 170px; font-size: 13px; font-weight: 600; padding-top: 10px; }
+.nt-label .required { color: var(--red); }
+.nt-label small { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); margin-top: 3px; line-height: 1.3; }
+.nt-field { flex: 1; min-width: 0; }
+.nt-field > .form-input, .nt-field textarea { width: 100%; box-sizing: border-box; }
+/* Chips en rejilla de columnas iguales: todos miden lo mismo */
+.nt-field .pill-group:not([class*="cols-"]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+.nt-field .pill-group.sens { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.nt-field .pill-group[class*="cols-"] { width: 100%; gap: 8px; }
+.nt-field .pill { justify-content: center; text-align: center; display: inline-flex; align-items: center; }
+.nt-result .pill[data-res="TP"].active { background: var(--green-bg); border-color: var(--green); }
+.nt-result .pill[data-res="SL"].active { background: var(--red-bg); border-color: var(--red); }
+.nt-inline { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.nt-inline > .form-input { flex: 1 1 150px; min-width: 0; }
+.nt-inline-label { flex: 1 1 130px; display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.nt-inline-label .required { color: var(--red); }
+.nt-inline-label .form-input { width: 100%; box-sizing: border-box; }
+
+/* Resumen lateral */
+.nt-summary { display: flex; flex-direction: column; gap: 12px; padding: var(--pad, 20px); }
+.nt-sum-pnl { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+.nt-sum-sub { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+.nt-kvs { display: flex; flex-direction: column; gap: 7px; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--line); }
+.nt-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.nt-kv span { color: var(--muted); flex: none; }
+.nt-kv b { font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.nt-avisos { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.nt-aviso { font-size: 12px; line-height: 1.4; padding: 8px 10px; border-radius: 12px; background: var(--card2); color: var(--muted); }
+.nt-aviso.warn { background: var(--orange-bg); color: var(--warn, var(--orange)); }
+.nt-aviso.bad  { background: var(--red-bg); color: var(--red); }
+.nt-aviso.ok   { background: var(--green-bg); color: var(--green); }
+.nt-sum-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.nt-sum-actions .btn { justify-content: center; width: 100%; }
+@media (max-width: 1000px) {
+  .nt-layout { flex-direction: column; }
+  .nt-side { position: static; max-width: none; width: 100%; }
+}
+@media (max-width: 640px) {
+  .nt-row { flex-direction: column; gap: 8px; }
+  .nt-label { flex: none; padding-top: 0; }
+}
+
+/* ── Plan de trading: dos recuadros con scroll propio ───────── */
+.plan-two { display: flex; gap: var(--gap, 16px); align-items: stretch; }
+.plan-box { flex: 1 1 0; min-width: 0; height: max(560px, calc(100vh - 250px)); display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; }
+.plan-box-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.plan-box-label { font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.plan-box-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.plan-box-meta .dirty { color: var(--warn, var(--orange)); font-weight: 600; }
+.plan-box-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plan-box-actions .btn { padding: 6px 12px; font-size: 12px; }
+.plan-box-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.plan-doc { background: rgba(0,0,0,0.18); }
+:root[data-theme="light"] .plan-doc { background: rgba(15,23,42,0.04); }
+.plan-frame { flex: 1; width: 100%; border: 0; display: block; min-height: 0; background: var(--card2); }
+.plan-note { padding: 8px 16px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); background: var(--card); }
+.plan-empty { margin: auto; max-width: 440px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px 22px; border: 1.5px dashed var(--border-strong); border-radius: 20px; }
+.plan-empty-ic { font-size: 30px; }
+.plan-empty-sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.plan-url-form { display: flex; gap: 8px; width: 100%; flex-wrap: wrap; margin-top: 6px; }
+.plan-url-form .form-input { flex: 1 1 220px; min-width: 0; }
+.plan-text { flex: 1; width: 100%; box-sizing: border-box; border: 0; outline: none; resize: none; background: transparent; color: var(--text); font-family: var(--font); font-size: 13.5px; line-height: 1.65; padding: 18px 20px; }
+.plan-read { padding: 18px 22px; }
+.plan-read:empty::before { content: 'Aún no has escrito tu plan. Pulsa Editar para empezar.'; color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) {
+  .plan-two { flex-direction: column; }
+  .plan-box { height: 70vh; min-height: 420px; flex: none; }
+}
+
+/* ── Mesa: checklist y accesos (Formación, Noticias) ────────── */
+.mesa-chk { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); cursor: pointer; font-family: inherit; text-align: left; }
+.mesa-chk-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.mesa-chk-head b { font-weight: 600; }
+.mesa-chk-head span { font-size: 11px; color: var(--warn, var(--orange)); font-weight: 600; }
+.mesa-chk-head span.ok { color: var(--green); }
+.mesa-chk .mesa-bar { display: block; height: 4px; }
+.mesa-chk .mesa-bar span { display: block; height: 4px; border-radius: 99px; background: var(--accent); transition: width .25s; }
+.mesa-chk .mesa-bar span.ok { background: var(--green); }
+.mesa-chk:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.mesa-cta { display: flex; align-items: center; gap: 12px; padding: 12px 14px !important; text-decoration: none; color: var(--text); transition: transform .3s cubic-bezier(.2,.9,.25,1.2), border-color .2s; }
+.mesa-cta:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+.mesa-cta-ic { width: 34px; height: 34px; border-radius: 11px; flex: none; display: flex; align-items: center; justify-content: center; background: linear-gradient(140deg, var(--accent), var(--pos)); color: #fff; }
+.mesa-cta-ic.alt { background: var(--card2); color: var(--accent); border: 1px solid var(--line); }
+/* Prop firms: icono en color (no gris) y una fila con los logos de las firmas,
+   para que no se confunda con Formación ni se pierda al final de la columna. */
+.mesa-cta-firmas {
+  border-color: color-mix(in srgb, #8b5cf6 45%, var(--line)) !important;
+  background-image: linear-gradient(135deg, rgba(139,92,246,.20) 0%, rgba(59,130,246,.08) 60%, transparent 100%) !important;
+}
+.mesa-cta-firmas:hover { border-color: color-mix(in srgb, #8b5cf6 75%, transparent) !important; }
+/* Sin icono: título y logos alineados a la izquierda, uno debajo del otro;
+   la flecha a la derecha, centrada, como en Formación. */
+#mesa .mesa-cta-firmas { padding: 10px 14px !important; }
+.mesa-cta-firmas .mesa-cta-text { gap: 6px; }
+.mesa-firmas-tit { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.mesa-firmas { display: flex; align-items: center; gap: 5px; }
+
+/* Formación y Prop firms: el contenido centrado en la tarjeta y un punto más
+   grande; la flecha, fija a la derecha. Formación lleva el isotipo de
+   Tradinverso: en oro sobre los temas oscuros y en negro sobre los claros. */
+#mesa .mesa-cta-centro { position: relative; justify-content: center; padding: 11px 30px !important; }
+.mesa-cta-centro > .mesa-cta-arrow { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); }
+.mesa-cta-centro-in { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.mesa-cta-centro .mesa-cta-text { flex: none; }
+.mesa-cta-centro .mesa-cta-text b, .mesa-cta-centro .mesa-firmas-tit { font-size: 15px; }
+.mesa-cta-centro .mesa-cta-text small { font-size: 11.5px; }
+.mesa-cta-firmas.mesa-cta-centro .mesa-cta-text { align-items: center; text-align: center; gap: 7px; }
+.mesa-cta-firmas.mesa-cta-centro .mesa-firmas { justify-content: center; }
+.mesa-logo { height: 26px; width: auto; display: block; flex: none; }
+.mesa-logo.en-claro { display: none; }
+:root[data-theme="light"] .mesa-logo.en-oscuro { display: none; }
+:root[data-theme="light"] .mesa-logo.en-claro { display: block; }
+.mesa-firmas i {
+  width: 24px; height: 24px; border-radius: 7px; overflow: hidden; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 1px 3px rgba(0,0,0,.3);
+}
+.mesa-firmas img { width: 100%; height: 100%; object-fit: contain; padding: 2px; box-sizing: border-box; }
+.mesa-firmas i.lleno img { padding: 0; }
+.mesa-firmas b { font-size: 11px; font-weight: 700; color: var(--muted); margin-left: 2px; }
+.mesa-rail-link[data-firmas] { background: linear-gradient(140deg, #8b5cf6, var(--accent)); color: #fff; border-color: transparent; }
+:root[data-theme="light"] .mesa-firmas i { box-shadow: 0 0 0 1px rgba(15,23,42,.12), 0 1px 2px rgba(0,0,0,.12); }
+.mesa-cta-ic svg { width: 17px; height: 17px; }
+.mesa-cta-text { display: flex; flex-direction: column; line-height: 1.25; flex: 1; min-width: 0; }
+.mesa-cta-text b { font-size: 13.5px; font-weight: 600; }
+.mesa-cta-text small { font-size: 11px; color: var(--muted); }
+.mesa-cta-arrow { color: var(--muted); font-size: 14px; }
+.mesa-rail-link { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--card2); color: var(--accent); border: 1px solid var(--line); }
+.mesa-rail-link:hover { border-color: var(--border-strong); }
+.mesa-rail-link svg { width: 17px; height: 17px; }
+
+/* ── Columna "Hoy": noticias de alto impacto y próximos directos ── */
+.mesa-news { display: flex; gap: 9px; align-items: flex-start; font-size: 12px; padding: 3px 0; }
+.mesa-news.past { opacity: .5; }
+.mesa-news-time { flex: 0 0 38px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mesa-news-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); flex: none; margin-top: 5px; }
+.mesa-news-txt { flex: 1; min-width: 0; line-height: 1.35; }
+.mesa-news-txt b { font-weight: 700; }
+.mesa-news-txt small { display: block; font-size: 10.5px; color: var(--muted); }
+.mesa-news-warn { font-size: 11px; color: var(--red); margin-top: 2px; }
+.mesa-empty b { color: var(--text); font-weight: 600; }
+.mesa-live { display: flex; flex-direction: column; gap: 1px; padding: 3px 0 3px 10px; border-left: 2px solid var(--accent); }
+.mesa-live.now { border-left-color: var(--green); }
+.mesa-live-when { font-size: 11px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mesa-live.now .mesa-live-when { color: var(--green); }
+.mesa-live-title { font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+.mesa-rail-news { width: 42px; padding: 6px 0; border-radius: 10px; text-align: center; text-decoration: none; font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--red-bg); color: var(--red); border: 1px solid var(--red); }
+
+/* ── Columna "Hoy": cada cosa en su caja ────────────────────── */
+.mesa-box { display: flex; flex-direction: column; gap: 9px; padding: 14px 16px !important; border-radius: 20px !important; }
+.mesa-box .mesa-block-head { margin-bottom: 1px; }
+.mesa-box.has-live { border-color: var(--red) !important; }
+.mesa-foot-link { align-self: flex-start; margin-top: 2px; }
+.mesa-mini-seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--card2); }
+.mesa-mini-seg button { border: 0; background: transparent; color: var(--muted); font-family: inherit; font-size: 10.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; cursor: pointer; }
+.mesa-mini-seg button.on { background: var(--text); color: var(--bg); }
+:root[data-skin="glass"] .mesa-mini-seg button.on { color: #0b1020; }
+.mesa-news-day { font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.mesa-news-day.hoy { color: var(--accent); }
+.mesa-news-day:first-of-type { margin-top: 0; }
+
+/* Directos: fila pulsable, en directo (rojo) y "empieza pronto" (ámbar) */
+a.mesa-live { text-decoration: none; color: inherit; border-radius: 0 10px 10px 0; transition: background .15s; }
+a.mesa-live:hover { background: var(--hover); }
+.mesa-live.live { border-left-color: var(--red); background: var(--red-bg); padding: 7px 8px 7px 10px; border-radius: 0 10px 10px 0; }
+.mesa-live.soon { border-left-color: var(--warn, var(--orange)); }
+.mesa-live-badge { color: var(--red); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; animation: mesaLive 1.4s ease-in-out infinite; }
+.mesa-live-soon { color: var(--warn, var(--orange)); }
+.mesa-live-go { color: var(--muted); font-weight: 400; }
+@keyframes mesaLive { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .mesa-live-badge { animation: none; } }
+.mesa-rail-live { width: 42px; padding: 6px 0; border-radius: 10px; text-align: center; text-decoration: none; font-size: 10px; font-weight: 800; letter-spacing: .06em; background: var(--red); color: #fff; animation: mesaLive 1.4s ease-in-out infinite; }
+.mesa-source { font-size: 10.5px; color: var(--muted); text-decoration: none; margin-top: -5px; }
+.mesa-source:hover { color: var(--text); }
+
+/* Rojo de AVISO fijo (noticias de carpeta roja, "En directo"): no depende de
+   los colores TP/SL elegidos en Apariencia — con "Daltónico" el --red es
+   naranja y una noticia roja parecía de impacto medio. */
+:root { --alerta: #ef4444; --alerta-bg: rgba(239,68,68,0.14); }
+:root[data-theme="light"] { --alerta: #dc2626; --alerta-bg: rgba(220,38,38,0.10); }
+.mesa-news-dot { background: var(--alerta); }
+.mesa-news-warn { color: var(--alerta); }
+.mesa-rail-news { background: var(--alerta-bg); color: var(--alerta); border-color: var(--alerta); }
+.mesa-box.has-live { border-color: var(--alerta) !important; }
+.mesa-live.live { border-left-color: var(--alerta); background: var(--alerta-bg); }
+.mesa-live-badge { color: var(--alerta); }
+.mesa-rail-live { background: var(--alerta); }
+.mesa-source { display: flex; align-items: center; gap: 6px; }
+.mesa-source .mesa-news-dot { margin-top: 0; }
+div.mesa-source:hover { color: var(--muted); }
+
+/* ── Móvil: nada puede ensanchar la página ──────────────────────
+   En columna, #shell tenía align-items:flex-start (pensado para la fila de
+   escritorio) y #view crecía al ancho de su contenido más ancho (un gráfico,
+   una tabla): la página medía 800 px en un móvil de 375. */
+.grid-2 > *, .grid-3 > *, .grid-2-1 > *, .grid-1-2 > *, .kpi-grid > *, .bento > * { min-width: 0; }
+@media (max-width: 900px) {
+  #shell { align-items: stretch; }
+  #view { flex: none; width: 100%; min-width: 0; overflow-x: clip; }
+  #view .card { max-width: 100%; }
+  /* Tablas y rejillas anchas: scroll dentro de su tarjeta */
+  #view .card:has(> table), #view .card:has(> .data-table), #view .table-card { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .page-actions { width: 100%; }
+  .page-actions .select { flex: 1 1 140px; min-width: 0; }
+  .setting-row { flex-direction: column; align-items: stretch !important; gap: 10px; }
+  .setting-control { width: 100%; flex-wrap: wrap; }
+  .setting-control .select, .setting-control .form-input { min-width: 0; flex: 1 1 160px; }
+  .pulse { padding: 12px 4px; }
+  .pulse-col { min-width: 124px; padding: 4px 12px; }
+  .strat-tabs { width: 100%; }
+}
+
+/* Rejillas en pantallas estrechas. Estas reglas ya existían en styles.css,
+   pero ANTES de las definiciones base (.grid-3, .kpi-grid…), que las pisaban:
+   en móvil las tarjetas seguían en 2-3 columnas apretadas. Aquí van al final. */
+@media (max-width: 880px) {
+  .grid-3, .grid-2, .grid-2-1, .grid-1-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-skin] .kpi-card { padding: 14px 12px 12px; }
+  :root[data-skin] .kpi-value { font-size: 20px; }
+  .cal-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plan-box-head { padding: 12px 14px; }
+}
+@media (max-width: 900px) {
+  /* Cabeceras de sección con filtros (Cuentas, Estrategias…): los filtros bajan debajo del título */
+  .section-title-row { flex-wrap: wrap; }
+  .section-title-row > div { flex-wrap: wrap; min-width: 0; }
+  .section-title-row .select { min-width: 0; flex: 1 1 130px; }
+  #view .card:has(.data-table) { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+@media (max-width: 640px) {
+  /* Franja Pulso: rejilla 2×2 en vez de una fila con scroll */
+  .pulse { flex-wrap: wrap; overflow: visible; padding: 6px 4px; }
+  .pulse-col { flex: 1 1 45%; min-width: 0; border-left: 0; padding: 10px 14px; }
+  .pulse-val { font-size: 19px; }
+  .pulse-sub { white-space: normal; }
+  .pulse-tools { flex: 1 1 100%; flex-direction: row; justify-content: space-between; align-items: center; border-left: 0; border-top: 1px solid var(--line); padding: 10px 14px 6px; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Formularios dentro de modales (Editar trade, Nuevo backtest): mismo patrón
+   que Nuevo trade — una fila por campo, etiqueta a la izquierda (170 px),
+   chips en rejilla de columnas iguales. Solo estilos: la lógica de esos
+   modales (valores antiguos, reglas por modelo…) no se toca. Va con la clase
+   .form-rows para no alterar el resto de modales con formulario (cuentas,
+   retiradas, admin…), que siguen con su rejilla de dos columnas.
+   ════════════════════════════════════════════════════════════════ */
+#modal-root .form.form-rows { max-width: none !important; gap: 0 !important; }
+#modal-root .form.form-rows .nt-section { background: transparent; border: 0; box-shadow: none; padding: 0; gap: 0; margin-top: 16px; backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 0; }
+#modal-root .form.form-rows .nt-section:first-child { margin-top: 0; }
+#modal-root .form.form-rows .nt-section-title { font-family: var(--font); font-size: 11px; font-weight: 700; letter-spacing: .14em; margin-bottom: 2px; }
+#modal-root .form.form-rows .form-row:not(.cols-3) { display: contents; }
+#modal-root .form.form-rows .form-field { display: grid; grid-template-columns: 170px minmax(0, 1fr); column-gap: 16px; row-gap: 4px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); margin: 0 !important; }
+#modal-root .form.form-rows > .form-field:first-child, #modal-root .form.form-rows .nt-section-title + .form-field, #modal-root .form.form-rows .nt-section-title + .form-row > .form-field:first-child { border-top: 0; }
+#modal-root .form.form-rows .form-field > :not(.form-label) { grid-column: 2; min-width: 0; }
+#modal-root .form.form-rows .form-field > .form-label { grid-column: 1; grid-row: 1; font-family: var(--font); font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--text); padding-top: 10px; }
+#modal-root .form.form-rows .form-field > .form-input, #modal-root .form.form-rows .form-field textarea { width: 100%; box-sizing: border-box; }
+/* Filas de tres campos cortos (fecha · apertura · cierre, P&L · riesgo): en línea, etiqueta encima */
+#modal-root .form.form-rows .form-row.cols-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px 0 12px 186px; border-top: 1px solid var(--line); }
+#modal-root .form.form-rows .form-row.cols-3 > .form-field { display: flex; flex-direction: column; gap: 5px; padding: 0; border-top: 0; }
+#modal-root .form.form-rows .form-row.cols-3 > .form-field > .form-label { font-size: 11px; color: var(--muted); padding-top: 0; }
+/* Chips en rejilla de columnas iguales */
+#modal-root .form.form-rows .pill-group:not([class*="cols-"]) { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+#modal-root .form.form-rows .pill-group.sens { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+#modal-root .form.form-rows .pill-group[class*="cols-"] { width: 100%; gap: 8px; }
+#modal-root .form.form-rows .pill { justify-content: center; text-align: center; display: inline-flex; align-items: center; }
+#modal-root .form.form-rows .legacy-note { font-family: var(--font); font-size: 11px; }
+@media (max-width: 640px) {
+  #modal-root .form.form-rows .form-field { grid-template-columns: 1fr; }
+  #modal-root .form.form-rows .form-field > :not(.form-label), #modal-root .form.form-rows .form-field > .form-label { grid-column: 1; grid-row: auto; }
+  #modal-root .form.form-rows .form-field > .form-label { padding-top: 0; }
+  #modal-root .form.form-rows .form-row.cols-3 { padding-left: 0; grid-template-columns: 1fr 1fr; }
+}
+/* La caja de asignación a cuentas ocupa su columna entera */
+#modal-root .form.form-rows .form-field > [id^="cuentaAssignBox"] { width: 100%; }
+#modal-root .form.form-rows .ca-add .select { flex: 1 1 220px; min-width: 0; }
+/* .modal-body conserva saltos de línea (pre-wrap) para los textos; en un
+   formulario eso pintaba como huecos los saltos de la propia plantilla. */
+#modal-root .modal-body:has(> .form) { white-space: normal; }
+/* Sin ese salto, el formulario quedaba pegado al titulo cuando no hay subtitulo */
+#modal-root .modal-title + .modal-body:has(> .form) { margin-top: 14px; }
+
+/* Aviso de novedades (components/novedades.js) */
+#modal-root .modal-body:has(> .nov) { white-space: normal; }
+.nov { display: flex; flex-direction: column; gap: 14px; }
+.nov-item { display: flex; gap: 12px; align-items: flex-start; }
+.nov-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-top: 7px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.nov-item b { display: block; font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.nov-item p { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+
+/* ════════════════════════════════════════════════════════════════
+   Columna Hoy: al ser un contenedor con scroll (overflow), recortaba en seco
+   la sombra y el halo de sus cajas y se veia un rectangulo alrededor. Se le
+   da aire por dentro (padding) y se compensa por fuera (margen negativo): las
+   cajas quedan en el mismo sitio y la sombra se difumina como en el resto.
+   La barra de scroll se oculta (la rueda y el tactil siguen funcionando).
+   ════════════════════════════════════════════════════════════════ */
+#mesa { flex-basis: 300px; min-width: 280px; padding: 0 20px 30px; margin: 0 -20px -30px; scrollbar-width: none; }
+#mesa::-webkit-scrollbar { display: none; }
+body.mesa-closed #mesa { flex: 0 0 98px; min-width: 98px; }
+@media (max-width: 1100px) {
+  #mesa, body.mesa-closed #mesa { padding: 0; margin: 0; flex: none; min-width: 0; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   KPIs superiores: filas siempre completas. La rejilla base ponia 5 columnas
+   fijas, asi que con 6 KPIs (Estrategias) quedaba uno suelto debajo y con 8
+   (Backtesting) una fila de 5 y otra de 3. Aqui las columnas salen del numero
+   de tarjetas: 6 en una fila, 8 en 4+4, 10 en 5+5, 12 en 6+6.
+   ════════════════════════════════════════════════════════════════ */
+@media (min-width: 700px) {
+  .kpi-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(10):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(12):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 900px) {
+  .kpi-grid:has(> :nth-child(10):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(12):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+  .kpi-grid:has(> :nth-child(6):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi-grid:has(> :nth-child(12):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  /* Seis en una fila: tarjeta algo mas compacta para que quepan sin apretar */
+  :root[data-skin] .kpi-grid:has(> :nth-child(6):last-child) .kpi-card { padding: 16px 16px 14px; }
+  :root[data-skin] .kpi-grid:has(> :nth-child(6):last-child) .kpi-value { font-size: 22px; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Diagnóstico: cuatro cuadros iguales (Técnico/Emocional × Alertas/Insights).
+   La rejilla va por columnas con tres filas (título, alertas, insights), así
+   cada fila tiene la misma altura en las dos columnas. En estrecho pasa a una
+   columna en el orden natural.
+   ════════════════════════════════════════════════════════════════ */
+.diag-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto auto; grid-auto-flow: column; gap: var(--gap, 14px); margin-bottom: 24px; }
+.diag-grid.diag-grid-1 { grid-template-rows: auto; grid-auto-flow: row; margin-bottom: 14px; }
+.diag-col-title { font-size: 15px; font-weight: 600; letter-spacing: -0.2px; padding: 0 4px; }
+.diag-box { display: flex; flex-direction: column; gap: 6px; margin: 0 !important; }
+.diag-box-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.diag-box-head .card-title { margin: 0; }
+.diag-count { font-size: 11px; color: var(--muted); font-weight: 500; }
+.diag-list { display: flex; flex-direction: column; }
+.diag-list .diag-row { padding: 11px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.diag-list .diag-row:first-child { border-top: 0; padding-top: 4px; }
+.diag-list .diag-row:last-child { padding-bottom: 2px; }
+.diag-list .diag-row small { font-size: 11.5px; line-height: 1.45; }
+.diag-row.diag-empty small { margin-top: 0; font-size: 12px; }
+.diag-dot { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 0%, transparent); }
+.diag-list .diag-dot { width: 9px; height: 9px; margin-top: 5px; }
+.diag-list .diag-dot.danger { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 16%, transparent); }
+.diag-list .diag-dot.warning { box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn, var(--orange)) 16%, transparent); }
+.diag-list .diag-dot.success { box-shadow: 0 0 0 4px color-mix(in srgb, var(--green) 16%, transparent); }
+@media (max-width: 880px) {
+  .diag-grid, .diag-grid.diag-grid-1 { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-flow: row; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Calendario (Operativa y Psicotrading) con el lenguaje del resto: tarjeta de
+   cristal y, dentro, celdas sueltas y redondeadas en vez de una tabla con
+   lineas. Dia en positivo o negativo con degradado suave, hoy con borde de
+   acento, dias de otro mes y fines de semana vacios atenuados.
+   ════════════════════════════════════════════════════════════════ */
+:root[data-skin] .cal-wrap, :root[data-skin] .psico-cal-wrap { background: var(--card-bg); border: 1px solid var(--line); border-radius: 24px; padding: 12px; box-shadow: var(--card-shadow); overflow: visible; }
+:root[data-skin="glass"] .cal-wrap, :root[data-skin="glass"] .psico-cal-wrap, :root[data-skin="glass"] .psico-row { background: linear-gradient(135deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.05) 35%, rgba(255,255,255,0.025) 65%, rgba(255,255,255,0.09) 100%); border-color: rgba(255,255,255,0.16); }
+:root[data-skin="glassLight"] .cal-wrap, :root[data-skin="glassLight"] .psico-cal-wrap, :root[data-skin="glassLight"] .psico-row { background: linear-gradient(135deg, rgba(255,255,255,0.78) 0%, rgba(255,255,255,0.42) 40%, rgba(255,255,255,0.30) 65%, rgba(255,255,255,0.62) 100%); border-color: rgba(255,255,255,0.85); }
+:root[data-skin] .cal-dow-row { border-bottom: 0; gap: 8px; padding: 2px 0 8px; }
+:root[data-skin] .cal-dow { border-right: 0; padding: 6px 4px; font-weight: 600; letter-spacing: .12em; }
+:root[data-skin] .cal-dow-sem { background: transparent; color: var(--muted); }
+:root[data-skin] .cal-grid { gap: 8px; }
+:root[data-skin] .cal-cell, :root[data-skin] .cal-wrap .cal-cell:nth-child(7n) { border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--text) 3%, transparent); min-height: 88px; transition: background .15s, border-color .15s; }
+:root[data-skin] .psico-day { min-height: 112px; }
+:root[data-skin] .cal-cell:hover:not(.other) { background: color-mix(in srgb, var(--text) 8%, transparent); border-color: var(--border-strong); }
+:root[data-skin] .cal-cell.other { opacity: .4; }
+:root[data-skin] .cal-cell.in-week:not(.selected):not(.cal-today):not(.has-data) { background: color-mix(in srgb, var(--text) 8%, transparent); }
+:root[data-skin] .cal-cell.has-data.profit { background: linear-gradient(160deg, color-mix(in srgb, var(--green) 24%, transparent), color-mix(in srgb, var(--green) 8%, transparent)); border-color: color-mix(in srgb, var(--green) 36%, transparent); outline: 0; }
+:root[data-skin] .cal-cell.has-data.loss { background: linear-gradient(160deg, color-mix(in srgb, var(--red) 24%, transparent), color-mix(in srgb, var(--red) 8%, transparent)); border-color: color-mix(in srgb, var(--red) 36%, transparent); outline: 0; }
+:root[data-skin] .cal-cell.has-data.be { background: linear-gradient(160deg, color-mix(in srgb, var(--orange) 18%, transparent), color-mix(in srgb, var(--orange) 6%, transparent)); border-color: color-mix(in srgb, var(--orange) 30%, transparent); outline: 0; }
+:root[data-skin] .cal-cell.cal-today { outline: 0 !important; border: 2px solid var(--accent); }
+:root[data-skin] .cal-today .cal-num, :root[data-skin] .psico-day.cal-today .cal-num { color: var(--accent); }
+:root[data-skin] .cal-cell.selected { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+:root[data-skin] .psico-day.has-reflex { outline: 0; }
+/* Fines de semana sin operativa: atenuados (8 columnas en Operativa, 7 en Psicotrading) */
+:root[data-skin] .cal-wrap .cal-cell:is(:nth-child(8n-1), :nth-child(8n-2)):not(.has-data):not(.other):not(.cal-today),
+/* Psicotrading: los días sin trades se ven todos iguales (también los fines de semana). */
+:root[data-skin] .cal-week-summary { border: 1px solid var(--line); border-radius: 16px; background: color-mix(in srgb, var(--text) 6%, transparent); min-height: 88px; }
+:root[data-skin] .cal-week-summary:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+:root[data-skin] .cal-week-summary.empty, :root[data-skin] .cal-week-summary.empty:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+:root[data-skin] .cal-week-summary.selected { outline-offset: 2px; }
+:root[data-skin] .cal-cell .cal-reflex-btn { border-radius: 8px; background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
+:root[data-skin] .cal-warn { box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 22%, transparent); }
+:root[data-skin] .cl-dot { border-radius: 50%; }
+:root[data-skin] .cal-legend { padding: 0 6px; }
+
+/* Psicotrading: tarjetas semanales y mensuales como el resto de tarjetas */
+:root[data-skin] .psico-row { background: var(--card-bg); border: 1px solid var(--line); border-radius: 20px; padding: 16px 20px; box-shadow: var(--card-shadow); }
+:root[data-skin] .psico-row.clickable:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+:root[data-skin] .psico-row-preview { border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); }
+:root[data-skin] .psico-chip { border-radius: 999px; }
+:root[data-skin] .psico-row-title { font-family: var(--font); font-weight: 700; }
+:root[data-skin] .psico-reflex-dot { color: var(--accent); }
+:root[data-skin] .psico-day .psico-reflex-dot { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; font-size: 13px; background: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+:root[data-skin] .psico-stats-panel { border-radius: 16px; }
+@media (max-width: 700px) {
+  :root[data-skin] .cal-wrap, :root[data-skin] .psico-cal-wrap { padding: 8px; border-radius: 18px; }
+  :root[data-skin] .cal-grid, :root[data-skin] .cal-dow-row { gap: 4px; }
+  :root[data-skin] .cal-cell, :root[data-skin] .cal-wrap .cal-cell:nth-child(7n), :root[data-skin] .cal-week-summary { border-radius: 10px; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   Iconos de línea en lugar de emojis (components/icons.js → ic()): mismo
+   trazo en toda la app, heredan el color del texto y se ven igual en
+   Windows, Mac y móvil. .sdot = punto de estado (verde / ámbar / rojo).
+   ════════════════════════════════════════════════════════════════ */
+.ic { display: inline-flex; width: 1em; height: 1em; vertical-align: -0.14em; flex: none; }
+.ic svg { width: 100%; height: 100%; display: block; }
+.btn .ic, .rg-tab .ic, .section-title .ic, .card-title .ic, .badge .ic { margin-right: 2px; }
+.rg-tab .ic { font-size: 1.1em; margin-right: 6px; opacity: .85; }
+.empty .big .ic { font-size: 34px; color: var(--muted); opacity: .7; }
+.plan-empty-ic .ic, .medita-icon .ic { color: var(--accent); }
+.imp-banner-icon .ic { font-size: 18px; color: var(--accent); }
+.rg-alerta-icon .ic { font-size: 18px; }
+.rg-alerta-icon .sdot { width: 10px; height: 10px; margin: 5px 4px 0; }
+.view-btn .ic, .td-action .ic, .cal-reflex-btn .ic { font-size: 14px; }
+.dictate-btn .ic { font-size: 15px; }
+.cuentas-hint .ic { color: var(--accent); margin-right: 4px; }
+.sdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); vertical-align: 0.06em; margin-right: 3px; flex: none; }
+.sdot.ok { background: var(--green); }
+.sdot.mid { background: #eab308; }
+.sdot.warn { background: var(--orange); }
+.sdot.bad { background: var(--alerta, var(--red)); }
+
+
+/* ════════════════════════════════════════════════════════════════
+   Diario del día (components/diario-modal.js, Psicotrading → Diaria):
+   Plan → Trades → Revisión, racha de días con diario y la lección propia.
+   ════════════════════════════════════════════════════════════════ */
+#modal-root .modal-body:has(> .dia) { white-space: normal; }
+.dia-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dia-step { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background .15s, border-color .15s; }
+.dia-step:hover { border-color: var(--border-strong); }
+.dia-step.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: var(--accent); }
+.dia-step-n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); }
+.dia-step.done .dia-step-n { background: var(--green-bg); color: var(--green); }
+.dia-step b { display: block; font-size: 13px; font-weight: 600; line-height: 1.2; }
+.dia-step small { display: block; font-size: 11px; color: var(--muted); }
+.dia-top { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.dia-top .dia-steps { flex: 1; }
+.dia-res { flex: none; text-align: right; display: grid; gap: 2px; }
+.dia-res b { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.dia-res span { font-size: 11px; color: var(--muted); }
+.dia-q { display: block; margin: 16px 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.dia-q small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.dia-body > .dia-q:first-child, .dia-grid2 .dia-q { margin-top: 0; }
+.dia-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dia-chips .pill.active.warn { border-color: var(--orange); background: var(--orange-bg); color: var(--orange); }
+.dia-chips .pill.active.bad { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+.dia-chips .pill.active.ok { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+.dia-field { position: relative; }
+.dia-field textarea, .dia-row .form-input { width: 100%; box-sizing: border-box; }
+.dia-row { display: flex; gap: 8px; }
+.dia-row .form-input { flex: 1; min-width: 0; }
+.dia-row .btn { flex: none; white-space: nowrap; }
+.dia-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dia-sello { margin-top: 14px; font-size: 12px; color: var(--muted); }
+.dia-sello.ok { color: var(--green); }
+.dia-recuerda { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--text) 5%, transparent); font-size: 12.5px; margin-bottom: 14px; }
+.dia-recuerda span { color: var(--muted); white-space: pre-wrap; }
+.dia-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.dia-hint { font-size: 12px; color: var(--muted); flex: 1 1 220px; }
+.dia-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.dia-link { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: underline; }
+.dia-link:hover { color: var(--red); }
+.dia-notas { margin-top: 16px; }
+.dia-notas summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.dia-vacio { padding: 34px 16px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
+.dia-trades { display: grid; gap: 6px; }
+.dia-trade { display: grid; grid-template-columns: 52px minmax(0, 1.4fr) 70px minmax(0, 1fr) auto 70px; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 12.5px; }
+.dia-t-hora { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dia-t-que, .dia-t-sens { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dia-t-sens { color: var(--muted); font-size: 11.5px; }
+.dia-t-plan { font-size: 11.5px; }
+.dia-t-pnl { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Psicotrading → Diaria: tarjeta de hoy, racha y lección */
+.dia-panel { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap, 14px); margin-bottom: 20px; }
+.dia-hoy { display: grid; gap: 16px; margin: 0 !important; }
+.dia-hoy-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.dia-eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.dia-fecha { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; margin-top: 2px; }
+.dia-hoy .dia-foot { margin-top: 0; }
+.dia-side { display: grid; gap: var(--gap, 14px); align-content: start; }
+.dia-side .card { margin: 0 !important; }
+.dia-racha-n { display: flex; align-items: baseline; gap: 8px; }
+.dia-racha-n b { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+.dia-racha-n span { font-size: 12px; color: var(--muted); }
+.dia-dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; margin-top: 12px; }
+.dia-dots i { height: 16px; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.dia-dots i.half { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.dia-dots i.full { background: var(--accent); }
+.dia-dots i.hoy { outline: 2px solid var(--border-strong); outline-offset: 1px; }
+.dia-leccion-t { margin-top: 8px; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.dia-leccion-f { margin-top: 6px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+
+/* Columna Hoy y Dashboard */
+.mesa-dia-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.mesa-dia-steps i { font-style: normal; text-align: center; font-size: 10.5px; font-weight: 600; padding: 4px 2px; border-radius: 8px; color: var(--muted); background: color-mix(in srgb, var(--text) 7%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mesa-dia-steps i.ok { color: var(--green); background: var(--green-bg); }
+.mesa-chk-head span.ok { color: var(--green); }
+button.mesa-rail-link { cursor: pointer; font: inherit; padding: 0; }
+.mesa-rail-dia.half { color: var(--accent); }
+.mesa-rail-dia.ok { color: var(--green); }
+.chk-chip.mid { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+@media (max-width: 1100px) {
+  .dia-panel { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  .dia-top { flex-direction: column; align-items: stretch; }
+  .dia-res { text-align: left; }
+  .dia-steps { grid-template-columns: 1fr; }
+  .dia-grid2 { grid-template-columns: 1fr; }
+  .dia-row { flex-direction: column; }
+  .dia-trade { grid-template-columns: 46px minmax(0, 1fr) auto 62px; }
+  .dia-t-plan, .dia-t-sens { display: none; }
+}
+
+/* Diario del día: cabecera de cada protocolo, "si pasa X haré Y" y recordatorios */
+.dia-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.dia-cab b { font-size: 15px; font-weight: 700; margin-right: 8px; }
+.dia-cab span { font-size: 12px; color: var(--muted); }
+.dia-proto { font-size: 12px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.dia-proto:hover { text-decoration: underline; }
+.dia-cab + .dia-q { margin-top: 0; }
+.dia-si { gap: 8px; }
+.dia-ayer { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.dia-ayer .dia-link { color: var(--accent); margin-left: 4px; }
+.dia-recuerda { display: grid; gap: 3px; }
+.dia-recuerda-t { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+
+/* Diario del día: "día sin operar" */
+.dia-sinop { margin-top: 4px; padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--line); }
+.dia-sinop .dia-q { margin-top: 0; font-weight: 500; color: var(--muted); }
+.dia-sinop-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dia-sinop-ok { font-size: 13px; }
+.dia-sinop-ok b { color: var(--green); }
+.dia-sinop-ok .dia-link { margin-left: 8px; }
+
+/* ── Puntuación de disciplina (franja del Dashboard, Mis Alumnos y desglose) ── */
+.disc-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; --disc: var(--muted); }
+.disc-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.disc-ring circle { fill: none; stroke-width: 3.4; }
+.disc-ring-bg { stroke: var(--line); }
+.disc-ring-fg { stroke: var(--disc); stroke-linecap: round; transition: stroke-dasharray .5s ease; }
+.disc-ring b { position: relative; font-size: 1em; font-weight: 700; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.disc-alta { --disc: var(--green); } .disc-buena { --disc: var(--blue-txt); }
+.disc-media { --disc: var(--orange); } .disc-baja { --disc: var(--red); }
+.disc-txt-alta { color: var(--green); } .disc-txt-buena { color: var(--blue-txt); }
+.disc-txt-media { color: var(--orange); } .disc-txt-baja { color: var(--red); } .disc-txt-sin { color: var(--muted); }
+
+.pulse-disc { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 12px; background: transparent; border-top: 0; border-right: 0; border-bottom: 0; font-family: inherit; text-align: left; cursor: pointer; border-radius: 0; color: inherit; }
+.pulse-disc:hover .pulse-sub { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.pulse-disc .disc-ring { font-size: 15px; }
+.pulse-disc-txt { display: flex; flex-direction: column; gap: 3px; }
+.pulse-disc-niv { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+
+#modal-root .modal-body:has(> .disc) { white-space: normal; }
+.disc { display: flex; flex-direction: column; gap: 14px; }
+.disc-head { display: flex; align-items: center; gap: 18px; padding-bottom: 4px; }
+.disc-head .disc-ring { font-size: 24px; }
+.disc-nivel { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.disc-nota { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 0; }
+.disc-row { display: flex; flex-direction: column; gap: 5px; }
+.disc-row-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.disc-row-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.disc-row-pts { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.disc-row-pts b { color: var(--text); font-size: 13px; }
+.disc-bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.disc-bar i { display: block; height: 100%; border-radius: 99px; background: var(--muted); }
+.disc-bar i.ok { background: var(--green); } .disc-bar i.mid { background: var(--orange); } .disc-bar i.low { background: var(--red); }
+.disc-row-det { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.disc-row.sin .disc-row-name { color: var(--muted); }
+.disc-tip { font-size: 12.5px; line-height: 1.5; color: var(--text); background: rgba(59,130,246,.1); border-radius: 10px; padding: 10px 12px; }
+
+.disc-pill { min-width: 38px; padding: 4px 9px; border-radius: 99px; border: 1px solid var(--disc); background: transparent; color: var(--disc); font-family: inherit; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.disc-pill:hover { background: color-mix(in srgb, var(--disc) 18%, transparent); }
+.th-sort { border: 0; background: transparent; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.th-sort:hover, .th-sort.on { color: var(--text); }
+
+@media (max-width: 640px) {
+  .pulse-disc { flex: 1 1 100%; border-left: 0; border-top: 1px solid var(--line); padding: 12px 14px; }
+}
+
+/* ── Columna Hoy más compacta y a escala (js/components/mesa.js → ajustarMesa) ──
+   Mismo contenido: menos aire entre cajas y, si aun así no cabe en el alto de
+   la ventana, una escala un poco menor. */
+#mesa { gap: 8px; }
+#mesa > * { zoom: var(--mesa-zoom, 1); }
+#mesa .mesa-box { padding: 11px 14px; gap: 7px; }
+#mesa .mesa-cta { padding: 8px 12px !important; gap: 10px; }
+#mesa .mesa-cta-ic { width: 30px; height: 30px; border-radius: 10px; }
+#mesa .mesa-acc { gap: 3px; }
+#mesa .mesa-news { padding: 2px 0; }
+
+/* ── Psicotrading → Diaria: el mes entero a la vista ──────────────────────
+   Filas de alto fijo (como en Calendario) y, en pantalla ancha, el panel de
+   hoy pasa a la derecha y el alto de las filas se reparte con la ventana. */
+.psico-daily { display: flex; flex-direction: column; }
+.psico-daily > .dia-panel { order: -1; }
+.psico-cal-wrap .cal-grid { --psico-row: 88px; grid-auto-rows: var(--psico-row); }
+:root[data-skin] .psico-cal-wrap .cal-cell, :root[data-skin] .psico-day { min-height: 0; overflow: hidden; }
+.psico-day { padding: 7px 9px; }
+.psico-day-marks { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.psico-day-plan { display: inline-flex; gap: 5px; font-size: 10.5px; white-space: nowrap; }
+.psico-day-body { margin-top: 0; gap: 1px; min-height: 0; }
+.psico-day-pnl { font-size: 17px; }
+.psico-day-meta { font-size: 10.5px; line-height: 1.2; }
+:root[data-skin] .psico-day .psico-reflex-dot { width: 20px; height: 20px; border-radius: 7px; font-size: 11px; }
+:root[data-skin] .psico-day .psico-reflex-dot svg { width: 12px; height: 12px; }
+
+@media (min-width: 1280px) {
+  .psico-daily { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--gap, 14px); align-items: start; }
+  .psico-daily > .dia-panel { order: 0; grid-template-columns: 1fr; margin-bottom: 0; }
+  .psico-daily .psico-nav { margin-top: 0; }
+  /* El panel de hoy empieza a la altura del calendario, no de la fila del mes:
+     el mes va en la primera fila (solo a la izquierda) y calendario y panel,
+     juntos en la segunda. */
+  .psico-daily-cal { display: contents; }
+  .psico-daily { row-gap: 0; }   /* entre el mes y el calendario manda el margen del mes */
+  .psico-daily .psico-nav { grid-column: 1; grid-row: 1; }
+  .psico-daily .psico-cal-wrap { grid-column: 1; grid-row: 2; }
+  .psico-daily > .dia-panel { grid-column: 2; grid-row: 2; }
+  .psico-daily .dia-steps { grid-template-columns: 1fr; gap: 6px; }
+  .psico-daily .dia-step { padding: 8px 10px; }
+  .psico-daily .dia-fecha { font-size: 22px; }
+  .psico-daily .dia-hoy { gap: 12px; }
+  .psico-daily .dia-foot .btn { flex: 1 1 100%; }
+  /* alto de fila = lo que queda de ventana bajo la cabecera, entre las semanas del mes */
+  .psico-cal-wrap .cal-grid {
+    --psico-row: clamp(58px, calc((100vh - var(--psico-top, 392px) - (var(--psico-rows, 6) - 1) * 8px) / var(--psico-rows, 6)), 132px);
+  }
+}
+@media (min-width: 1280px) and (max-height: 840px) {
+  /* ventana baja: filas mas cortas, se aprieta el interior del dia */
+  .psico-day { padding: 5px 8px; }
+  .psico-day-pnl { font-size: 15px; }
+  .psico-day .cal-num { font-size: 13px; }
+}
+
+@media (max-width: 640px) {
+  /* móvil: celdas de 40 px de ancho. Solo el número, el resultado y la marca
+     de reflexión; el detalle del día se ve al tocarlo. */
+  .psico-cal-wrap .cal-grid { --psico-row: 64px; }
+  .psico-day { padding: 5px 3px; }
+  .psico-day-pnl { font-size: 11px; letter-spacing: -.4px; }
+  .psico-day-meta, .psico-day-plan { display: none; }
+  .psico-day .cal-num { font-size: 12px; }
+  :root[data-skin] .psico-day .psico-reflex-dot { width: 14px; height: 14px; border-radius: 5px; }
+  :root[data-skin] .psico-day .psico-reflex-dot svg { width: 9px; height: 9px; }
+}
+
+/* ── Checklist editable (js/components/checklist-modal.js) ── */
+#modal-root .modal-body:has(> .chk) { white-space: normal; }
+.chk-tools { flex-wrap: wrap; }
+.chk-edit-btn { margin-left: auto; }
+.chk-edit-list { display: flex; flex-direction: column; gap: 8px; }
+.chk-edit-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 138px 30px; gap: 8px; align-items: center; }
+.chk-edit-row .form-input, .chk-edit-row .select { width: 100%; min-width: 0; }
+.chk-edit-ic { width: 30px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; }
+.chk-edit-ic:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+.chk-edit-ic:disabled { opacity: .3; cursor: default; }
+.chk-edit-ic.del:hover { color: var(--red); border-color: var(--red); }
+.chk-edit-msg { min-height: 18px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+@media (max-width: 640px) {
+  .chk-edit-row { grid-template-columns: 30px minmax(0, 1fr) 30px; }
+  .chk-edit-row .select { grid-column: 2; grid-row: 2; }
+  .chk-edit-btn { margin-left: 0; }
+}
+
+/* ── Nuevo trade: formulario más estrecho ──────────────────
+   A todo el ancho los botones quedaban demasiado alargados y costaba leerlo.
+   El resto de vistas sí aprovecha el ancho; el formulario se centra. */
+.nt-layout { max-width: 1060px; margin-inline: auto; }
+#view:has(> .nt-layout) > .page-header { max-width: 1060px; margin-inline: auto; }
+
+/* ── Regla del día: aviso al abrir (js/components/regla-aviso.js) ── */
+#modal-root .modal-body:has(> .regla-aviso) { white-space: normal; }
+.regla-aviso { padding: 6px 0 2px; }
+.regla-aviso-t { font-size: 21px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; color: var(--text); }
+.regla-aviso-s { margin-top: 10px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.acc-linkbtn { border: 0; background: transparent; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ── Ruedas en SVG (js/components/ring.js) ──
+   Arcos separados y redondeados, más finos: el texto del centro respira. */
+.ring-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.strat-ring { background: none; }
+.strat-ring::before { content: none; }
+.strat-ring-svg { position: absolute !important; inset: 0; }
+.strat-ring span[data-field="wr"] { font-size: 13px; }  /* «100.0%» cabe con margen dentro del aro */
+.ring-box { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.ring-box .ring-svg { width: auto; height: 100%; max-width: 100%; aspect-ratio: 1; }
+.disc-ring .ring-svg { position: absolute; inset: 0; }
+.mesa-ring { position: relative; background: none; }
+.mesa-ring .ring-svg { position: absolute; inset: 0; }
+.mesa-ring span { position: relative; background: transparent; }
+
+/* ── Tarjetas por estrategia cuando hay cuatro ──
+   Cuatro en fila solo si cada una queda con unos 290 px (depende de si la
+   columna Hoy está abierta); si no, dos y dos. Nunca tres y una suelta. */
+.strat-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.strat-grid.n4 .strat-body { gap: 12px; }
+@media (min-width: 1640px) {
+  .strat-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1360px) {
+  body.mesa-closed .strat-grid.n4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .strat-grid.n4 { grid-template-columns: 1fr; }
+}
+
+/* ── Directos de la semana ──
+   El de hoy, resaltado; los ya emitidos, con menos contraste y su diferido. */
+.mesa-live.hoy { border-left-width: 3px; border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); padding: 8px 9px 8px 10px; border-radius: 0 10px 10px 0; }
+.mesa-live.hoy .mesa-live-title { font-size: 13.5px; font-weight: 700; }
+.mesa-live.hoy .mesa-live-when { color: var(--text); }
+.mesa-live-hoy { color: var(--accent); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+/* En directo o a punto de empezar: mandan su rojo y su ámbar sobre el azul de "hoy". */
+.mesa-live.hoy.live { border-left-color: var(--alerta, var(--red)); background: var(--alerta-bg, var(--red-bg)); }
+.mesa-live.hoy.soon { border-left-color: var(--warn, var(--orange)); }
+.mesa-live.past { border-left-color: var(--line); }
+.mesa-live.past .mesa-live-when, .mesa-live.past .mesa-live-title { opacity: .45; }
+.mesa-live.past .mesa-live-title { font-weight: 500; }
+/* El enlace al diferido va en la línea de la fecha, a la derecha: no gasta una fila. */
+.mesa-live.past .mesa-live-when { display: flex; justify-content: space-between; gap: 8px; opacity: 1; }
+.mesa-live.past .mesa-live-when { color: color-mix(in srgb, var(--muted) 55%, transparent); }
+.mesa-live-rec { font-size: 10.5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+a.mesa-live.past:hover .mesa-live-when, a.mesa-live.past:hover .mesa-live-title { opacity: .8; }
+a.mesa-live.past:hover .mesa-live-rec { color: var(--accent); }
+
+/* ════════════════════════════════════════════════════════════════
+   Barra de arriba y columna Hoy FIJAS (escritorio, más de 900 px)
+
+   Solo se desplaza el contenido de la derecha. La columna no se mueve nunca:
+   ni al bajar o subir, ni al cambiar de página, ni al llegar al final. Para
+   que no tenga que subir al irse la barra de arriba, la barra se queda fija
+   también; la columna empieza siempre justo debajo (--mesa-top, lo mide
+   mesa.js) y llega hasta el borde de abajo de la pantalla, sin corte.
+   Si en una pantalla baja no cabe todo ni reducido a escala, la columna tiene
+   su propio scroll, sin barra a la vista, y se difumina por abajo.
+   En móvil no cambia nada: todo va en una sola columna que baja con la página.
+   ════════════════════════════════════════════════════════════════ */
+@media (min-width: 901px) {
+  body { --mesa-w: 260px; }
+  body.mesa-closed { --mesa-w: 58px; }
+
+  #topbar { position: sticky; top: 0; margin: -14px -14px 0; padding: 14px 14px 0; }
+  /* Fondo de la barra: el mismo de la página, para que el contenido pase por
+     debajo sin verse. Solo aparece al bajar (body.con-scroll, lo pone topbar.js). */
+  #topbar::before {
+    content: ''; position: absolute; inset: 0 0 -14px 0; z-index: -1; pointer-events: none;
+    background: var(--frame, var(--bg)); background-attachment: fixed;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+            mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+    opacity: 0; transition: opacity .18s ease;
+  }
+  body.con-scroll #topbar::before { opacity: 1; }
+
+  /* La marca ocupa el ancho de la columna y la navegación empieza justo donde
+     empieza el cuadro de contenido. Si la barra no cabe así, topbar.js suelta
+     la alineación (tb-libre) antes de partirla en dos filas (tb-wrap). */
+  #topbar:not(.tb-libre):not(.tb-wrap) { justify-content: flex-start; gap: 14px; }
+  #topbar:not(.tb-libre):not(.tb-wrap) .tb-brand { width: var(--mesa-w); padding-left: 0; padding-right: 0; justify-content: center; }
+  #topbar:not(.tb-libre):not(.tb-wrap) .tb-right { margin-left: auto; }
+  #topbar:not(.tb-libre):not(.tb-wrap) .tb-marca-simbolo { height: 28px; }
+  #topbar:not(.tb-libre):not(.tb-wrap) .tb-marca-texto { height: 19px; }
+  /* Columna recogida: en su ancho solo cabe el símbolo. */
+  body.mesa-closed #topbar:not(.tb-libre):not(.tb-wrap) .tb-brand-text { display: none; }
+  body.mesa-closed #topbar:not(.tb-libre):not(.tb-wrap) .tb-marca-simbolo { height: 24px; }
+  #topbar.tb-prieta .tb-item { padding: 7px 7px; font-size: 12px; }
+  #topbar.tb-prieta .tb-sep { margin: 0 2px; }
+  #topbar.tb-prieta2 .tb-item { padding: 7px 5px; }
+  #topbar.tb-prieta2 .tb-nav { gap: 1px; }
+  #topbar.tb-prieta2 .tb-sep { margin: 0 1px; }
+
+  #shell { padding-left: calc(var(--mesa-w) + 14px); }
+  #footer { margin-left: calc(var(--mesa-w) + 14px); }
+  #shell:has(> #mesa:empty), body[data-auth="false"] #shell { padding-left: 0; }
+  body:has(#mesa:empty) #footer { margin-left: 0; }
+
+  /* Los 20 px de aire a los lados (y el margen negativo que los compensa) son
+     para que el contenedor con scroll no recorte la sombra de las tarjetas. */
+  #mesa, body.mesa-closed #mesa {
+    position: fixed; left: 14px; top: var(--mesa-top, 71px); bottom: 0; z-index: 2;
+    width: calc(var(--mesa-w) + 40px); min-width: 0; max-height: none; flex: none;
+    margin: 0 -20px; padding: 0 20px 14px;
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  }
+  /* Queda contenido por debajo (o por arriba, si se ha bajado dentro de la
+     columna): se difumina hasta el borde, nunca un corte en seco. */
+  #mesa.mesa-mas, #mesa.mesa-menos {
+    --f-arriba: 0px; --f-abajo: 0px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--f-arriba), #000 calc(100% - var(--f-abajo)), transparent);
+            mask-image: linear-gradient(to bottom, transparent, #000 var(--f-arriba), #000 calc(100% - var(--f-abajo)), transparent);
+  }
+  #mesa.mesa-mas { --f-abajo: 48px; }
+  #mesa.mesa-menos { --f-arriba: 28px; }
+}
+
+/* ── Cuentas de la columna Hoy: la que toca y las paradas ── */
+.mesa-acc-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mesa-acc-tag {
+  flex: none; font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1.5;
+  padding: 0 6px; border-radius: 999px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.mesa-acc-parada { color: var(--orange); font-weight: 600; }
+.mesa-acc-parada.alerta { color: var(--red); }
+.mesa-pill.turno { box-shadow: inset 0 0 0 1px var(--accent); }
+/* Cortacircuitos (utils/breaker.js): cuenta en su límite de SL del día */
+.mesa-acc-tag.stop {
+  color: var(--red);
+  background: color-mix(in srgb, var(--red) 15%, transparent);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+.mesa-acc.stop .mesa-acc-txt { color: var(--muted); }
+.mesa-pill.stop { box-shadow: inset 0 0 0 1px var(--red); }
+.mesa-pill.stop .mesa-pill-sl { color: var(--red); font-weight: 700; }
+
+/* ── Ayuda dentro de la app (components/ayuda.js, textos en utils/ayuda.js) ── */
+.ayuda-btn {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 24px; height: 24px; margin-left: 10px; border-radius: 50%; padding: 0;
+  border: 1px solid var(--border-strong); background: var(--card2); color: var(--muted);
+  font: 700 13px/1 var(--font); cursor: pointer; transition: color .15s, border-color .15s, background .15s;
+}
+.ayuda-btn:hover { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#modal-root .modal-body:has(> .ay) { white-space: normal; }
+.ay { display: flex; flex-direction: column; gap: 16px; }
+.ay-bloque h3 { font-size: 14px; font-weight: 650; color: var(--text); margin: 0 0 5px; }
+.ay-bloque p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+.ay-bloque ul { margin: 2px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ay-bloque li { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.ay b, .ay-pasos b, .ay-nov b, .nov-item p b { color: var(--text); font-weight: 600; }
+.nov-item p b, .ay-pasos p b { display: inline; font-size: inherit; }
+.ay-pasos { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.ay-pasos li { font-size: 13px; color: var(--text); }
+.ay-pasos li > b { display: block; font-size: 13.5px; }
+.ay-pasos p { margin: 2px 0 0; color: var(--muted); line-height: 1.5; }
+.ay-nov { padding: 12px 0; border-top: 1px solid var(--line); }
+.ay-nov:first-of-type { border-top: 0; padding-top: 8px; }
+.ay-nov-fecha { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.ay-nov-tit { font-size: 14px; font-weight: 650; color: var(--text); margin: 2px 0 6px; }
+.ay-nov ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.ay-nov li { font-size: 13px; line-height: 1.5; color: var(--muted); }

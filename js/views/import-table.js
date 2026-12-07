@@ -1,3 +1,5 @@
+import { showToast } from '../components/toast.js';
+import { sheetsVisibles, sheetLabel } from '../utils/strategy-config.js';
 import { state } from '../state.js';
 import { storage } from '../storage.js';
 import { auth } from '../auth.js';
@@ -9,6 +11,15 @@ import { parseCsv, toCsv, downloadFile } from '../utils/csv.js';
 
 let activeTab = 'paste';
 let pasteSheet = 'ZONAS';
+
+// Con Liquidez desactivada, sus trades se guardan pero no se ven: se avisa para
+// que nadie crea que la importación ha fallado.
+function avisoLiquidez(trades, added) {
+  if (!added || state.liquidezActiva()) return;
+  const n = trades.filter(t => t && t.sheet === 'LIQUIDEZ').length;
+  if (!n) return;
+  showToast(`Hay ${n} trade${n === 1 ? '' : 's'} de Liquidez en lo importado. Están guardados, pero no se ven ni cuentan mientras tengas Liquidez desactivada (Ajustes → Módulos).`, { duration: 9000 });
+}
 let rows = [];   // array of { [key]: value }
 let lastContextUid = null;  // last user the rows were prepared for
 const INITIAL_ROWS = 20;
@@ -58,9 +69,7 @@ function paintPasteTab(container) {
   container.innerHTML = `
     <div class="import-toolbar">
       <select id="sheetSel" class="select">
-        <option value="ZONAS"   ${pasteSheet === 'ZONAS' ? 'selected' : ''}>Estrategia: ZONAS</option>
-        <option value="LIQUIDEZ" ${pasteSheet === 'LIQUIDEZ' ? 'selected' : ''}>Estrategia: LIQUIDEZ</option>
-        <option value="NASDAQ"  ${pasteSheet === 'NASDAQ' ? 'selected' : ''}>Estrategia: NASDAQ</option>
+        ${sheetsVisibles().map(k => `<option value="${k}" ${pasteSheet === k ? 'selected' : ''}>Estrategia: ${sheetLabel(k)}</option>`).join('')}
       </select>
       <button class="btn" id="addRowBtn">+ Añadir 5 filas</button>
       <button class="btn" id="clearBtn">Limpiar tabla</button>
@@ -225,6 +234,7 @@ function doImport(container) {
     return;
   }
   const { added, dup } = state.addMany(trades);
+      avisoLiquidez(trades, added);
   result.className = 'import-result ok';
   result.innerHTML = `${added} importados · ${dup} duplicados ignorados${errs > 0 ? ` · ${errs} con errores (revisa filas marcadas con ✗)` : ''}`;
   if (added > 0) {
@@ -234,11 +244,11 @@ function doImport(container) {
 }
 
 // ── URL TAB ──────────────────────────────────────────────────
-function paintUrlTab(container) {
+export function paintUrlTab(container) {
   // En modo admin viendo alumno, NO pre-rellenamos con la URL del admin
   // (que está en localStorage y es personal).
   const inViewAs = !!state.viewAsUid;
-  const url = inViewAs ? '' : storage.getAppsScriptUrl();
+  const url = inViewAs ? '' : ((state.config && state.config.appsScriptUrl) || storage.getAppsScriptUrl());
   const subText = inViewAs
     ? 'URL del Apps Script del alumno (no se guarda en tu sesión)'
     : 'URL pública del endpoint del Google Apps Script · todos los importes se almacenan como porcentaje';
@@ -274,6 +284,7 @@ function paintUrlTab(container) {
         return;
       }
       const { added, dup } = state.addMany(trades);
+      avisoLiquidez(trades, added);
       result.className = 'import-result ok';
       result.innerHTML = `${added} importados · ${dup} duplicados ignorados de ${trades.length} recibidos.`;
     } catch (e) {
@@ -284,7 +295,7 @@ function paintUrlTab(container) {
 }
 
 // ── FILE TAB ─────────────────────────────────────────────────
-function paintFileTab(container) {
+export function paintFileTab(container) {
   container.innerHTML = `
     <div class="card">
       <div class="card-title">Subir archivo</div>
@@ -322,6 +333,7 @@ function paintFileTab(container) {
           return;
         }
         const { added, dup } = state.addMany(trades);
+      avisoLiquidez(trades, added);
         result.className = 'import-result ok';
         result.innerHTML = `${added} importados · ${dup} duplicados ignorados de ${trades.length} extraídos.`;
         return;
@@ -347,6 +359,7 @@ function paintFileTab(container) {
         return;
       }
       const { added, dup } = state.addMany(trades);
+      avisoLiquidez(trades, added);
       result.className = 'import-result ok';
       result.innerHTML = `${added} importados · ${dup} duplicados ignorados de ${trades.length} extraídos.`;
     } catch (err) {
@@ -364,6 +377,7 @@ function showBackupV2Selector(resultEl, parsed) {
   const cuentas = Array.isArray(parsed.cuentas) ? parsed.cuentas : [];
   const reflections = Array.isArray(parsed.reflections) ? parsed.reflections : [];
   const perfiles = Array.isArray(parsed.perfiles) ? parsed.perfiles : [];
+  const backtests = Array.isArray(parsed.backtests) ? parsed.backtests : [];
   const tradingPlan = (parsed.tradingPlan && typeof parsed.tradingPlan === 'object') ? parsed.tradingPlan : null;
   const proto = tradingPlan && tradingPlan.protocolos;
   const hasProto = Array.isArray(proto) ? proto.length > 0 : !!(proto && (proto.content || proto.docUrl));
@@ -395,6 +409,10 @@ function showBackupV2Selector(resultEl, parsed) {
           <input type="checkbox" id="bkPerfiles" ${perfiles.length ? '' : 'disabled'}>
           <span><strong>Perfiles de riesgo</strong> (${perfiles.length}) — los existentes con mismo ID se sobrescriben</span>
         </label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:${backtests.length ? 'pointer' : 'not-allowed'};opacity:${backtests.length ? 1 : 0.5};">
+          <input type="checkbox" id="bkBacktests" ${backtests.length ? '' : 'disabled'}>
+          <span><strong>Backtests</strong> (${backtests.length}), incluidos los no tomados — los duplicados se ignoran</span>
+        </label>
         <label style="display:flex;gap:8px;align-items:center;cursor:${hasPlan ? 'pointer' : 'not-allowed'};opacity:${hasPlan ? 1 : 0.5};">
           <input type="checkbox" id="bkPlan" ${hasPlan ? '' : 'disabled'}>
           <span><strong>Plan de trading y protocolos</strong> — sobrescribe el plan y los protocolos actuales</span>
@@ -418,7 +436,8 @@ function showBackupV2Selector(resultEl, parsed) {
     const wantReflections = resultEl.querySelector('#bkReflections').checked;
     const wantPerfiles = resultEl.querySelector('#bkPerfiles').checked;
     const wantPlan = resultEl.querySelector('#bkPlan').checked;
-    if (!wantTrades && !wantCuentas && !wantReflections && !wantPerfiles && !wantPlan) {
+    const wantBacktests = resultEl.querySelector('#bkBacktests').checked;
+    if (!wantTrades && !wantCuentas && !wantReflections && !wantPerfiles && !wantPlan && !wantBacktests) {
       resultEl.querySelector('#bkResult').innerHTML = '<div class="import-result err">Selecciona al menos una sección a importar.</div>';
       return;
     }
@@ -431,6 +450,7 @@ function showBackupV2Selector(resultEl, parsed) {
     try {
       if (wantTrades && trades.length) {
         const { added, dup } = state.addMany(trades);
+      avisoLiquidez(trades, added);
         parts.push(`${added} trades (${dup} duplicados ignorados)`);
       }
       if (wantCuentas && cuentas.length) {
@@ -447,8 +467,8 @@ function showBackupV2Selector(resultEl, parsed) {
       if (wantReflections && reflections.length) {
         let n = 0;
         for (const r of reflections) {
-          if (!r || !r.type || !r.period) continue;
-          state.saveReflection(r.type, r.period, r.content || '');
+          if (!r || !r.type || !r.period) continue;   // (con su plan y revisión del diario, si los trae)
+          state.saveReflection(r.type, r.period, r.content || '', { plan: r.plan, review: r.review });
           n++;
         }
         parts.push(`${n} reflexiones`);
@@ -463,6 +483,10 @@ function showBackupV2Selector(resultEl, parsed) {
           n++;
         }
         parts.push(`${n} perfiles`);
+      }
+      if (wantBacktests && backtests.length) {
+        const r = state.addBacktestsMany(backtests) || {};
+        parts.push(`${r.added ?? backtests.length} backtests${r.dup ? ` (${r.dup} duplicados ignorados)` : ''}`);
       }
       if (wantPlan && hasPlan) {
         state.saveTradingPlan(tradingPlan);

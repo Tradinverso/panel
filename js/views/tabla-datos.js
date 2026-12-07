@@ -1,3 +1,5 @@
+import { SHEETS, sheetLabel, sheetsVisibles, sheetVisible } from '../utils/strategy-config.js';
+import { ic } from '../components/icons.js';
 // Vista "Tabla de datos": editor tipo Excel para corregir trades en masa
 // sin tener que abrir el modal de cada uno.
 //
@@ -34,7 +36,7 @@ export function tablaDatosView(container) {
 }
 
 function render(container) {
-  const all = state.trades;
+  const all = state.tradesVista;
 
   const q = searchQuery.trim().toLowerCase();
   const filtered = all.filter(t => {
@@ -66,9 +68,7 @@ function render(container) {
     <div class="td-filters">
       <select id="td-sheet" class="select">
         <option value="all" ${filterSheet === 'all' ? 'selected' : ''}>Todas las estrategias</option>
-        <option value="ZONAS" ${filterSheet === 'ZONAS' ? 'selected' : ''}>Zonas</option>
-        <option value="LIQUIDEZ" ${filterSheet === 'LIQUIDEZ' ? 'selected' : ''}>Liquidez</option>
-        <option value="NASDAQ" ${filterSheet === 'NASDAQ' ? 'selected' : ''}>Nasdaq</option>
+        ${sheetsVisibles().map(k => `<option value="${k}" ${filterSheet === k ? 'selected' : ''}>${sheetLabel(k)}</option>`).join('')}
       </select>
       <select id="td-result" class="select">
         <option value="all" ${filterResult === 'all' ? 'selected' : ''}>Todos los resultados</option>
@@ -76,11 +76,11 @@ function render(container) {
         <option value="SL" ${filterResult === 'SL' ? 'selected' : ''}>Solo SL</option>
         <option value="BE" ${filterResult === 'BE' ? 'selected' : ''}>Solo BE</option>
       </select>
-      <input type="search" id="td-search" class="form-input" placeholder="🔍 Buscar (par, zona, entrada, reflexión, sensación)…" value="${escAttr(searchQuery)}" autocomplete="off">
+      <input type="search" id="td-search" class="form-input" placeholder="Buscar (par, zona, entrada, reflexión, sensación)…" value="${escAttr(searchQuery)}" autocomplete="off">
     </div>
 
     ${all.length === 0
-      ? '<div class="empty"><div class="big">📋</div><div>Aún no hay trades. Impórtalos o créalos primero.</div></div>'
+      ? '<div class="empty"><div class="big">' + ic('plan') + '</div><div>Aún no hay trades. Impórtalos o créalos primero.</div></div>'
       : filtered.length === 0
       ? '<div class="empty">Ningún trade coincide con los filtros.</div>'
       : `<div class="td-table-wrap">
@@ -156,16 +156,14 @@ function renderRow(t) {
   const numAccs = Array.isArray(t.accounts) ? t.accounts.length : 0;
   return `
     <tr data-trade-id="${id}">
-      <td><button class="td-action view" data-action="view" data-id="${id}" title="Ver trade completo">👁️</button></td>
-      <td><button class="td-action del" data-action="del" data-id="${id}" title="Eliminar trade">🗑</button></td>
+      <td><button class="td-action view" data-action="view" data-id="${id}" title="Ver trade completo">${ic('ojo')}</button></td>
+      <td><button class="td-action del" data-action="del" data-id="${id}" title="Eliminar trade">${ic('papelera')}</button></td>
       <td><input type="date" data-field="date" value="${escAttr(t.date)}"></td>
       <td><input type="time" data-field="open_str" value="${escAttr(t.open_str || '')}"></td>
       <td><input type="time" data-field="close_str" value="${escAttr(t.close_str || '')}"></td>
       <td>
         <select data-field="sheet">
-          <option value="ZONAS" ${t.sheet === 'ZONAS' ? 'selected' : ''}>Zonas</option>
-          <option value="LIQUIDEZ" ${t.sheet === 'LIQUIDEZ' ? 'selected' : ''}>Liquidez</option>
-          <option value="NASDAQ" ${t.sheet === 'NASDAQ' ? 'selected' : ''}>Nasdaq</option>
+          ${SHEETS.filter(k => sheetVisible(k) || k === t.sheet).map(k => `<option value="${k}" ${t.sheet === k ? 'selected' : ''}>${sheetLabel(k)}</option>`).join('')}
         </select>
       </td>
       <td><input type="text" data-field="pair" value="${escAttr(t.pair || '')}" class="td-w-80"></td>

@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 // Vista "Psicología": reflexiones del trader a tres niveles (diaria, semanal,
 // mensual). Cada reflexión va acompañada de los stats del período (TP/SL/BE,
 // P&L sistema, P&L real, USD de cuentas fondeadas) para correlacionar emoción
@@ -14,6 +15,9 @@ import { MONTHS_ES, MONTHS_ES_SHORT } from '../utils/date-helpers.js';
 import { fmtPct } from '../utils/number-format-es.js';
 import { psicotradingTabs } from '../components/psicotrading-tabs.js';
 import { attachDictation } from '../utils/dictation.js';
+import { showToast } from '../components/toast.js';
+import { openDiarioModal } from '../components/diario-modal.js';
+import { hoy as hoyDiario, estadoDia, tradesDe, racha, lecciones, diaDe } from '../utils/diario.js';
 
 let tab = 'daily'; // 'daily' | 'weekly' | 'monthly'
 let calYear = null;
@@ -77,24 +81,83 @@ function render(container) {
 
 // ─── DIARIA ──────────────────────────────────────────────────
 
-function renderDaily(body) {
-  body.innerHTML = `
-    <div class="psico-nav">
-      <button class="cal-btn" id="prevMonth">‹</button>
-      <span class="cal-month-label">${MONTHS_ES[calMonth]} ${calYear}</span>
-      <button class="cal-btn" id="nextMonth">›</button>
-    </div>
-    <div class="psico-cal-wrap">
-      <div class="cal-dow-row">
-        <div class="cal-dow">LUN</div>
-        <div class="cal-dow">MAR</div>
-        <div class="cal-dow">MIÉ</div>
-        <div class="cal-dow">JUE</div>
-        <div class="cal-dow">VIE</div>
-        <div class="cal-dow">SÁB</div>
-        <div class="cal-dow">DOM</div>
+// Tarjeta de HOY (los tres pasos) + racha de días con diario + una lección tuya.
+function diarioHoyHtml() {
+  const h = hoyDiario();
+  const e = estadoDia(h);
+  const ts = tradesDe(h);
+  const st = periodStats(state.tradesVista, state.cuentas, h, h);
+  const r = racha();
+  const ls = lecciones();
+  const d = new Date(h + 'T12:00:00');
+  const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+  const paso = (id, n, t, sub, hecho) => `
+    <button type="button" class="dia-step ${hecho ? 'done' : ''}" data-diario="${id}">
+      <span class="dia-step-n">${hecho ? '✓' : n}</span><span><b>${t}</b><small>${sub}</small></span>
+    </button>`;
+  const cta = !e.plan ? ['plan', 'Hacer el diario inverso'] : !e.review ? ['review', 'Cerrar el día'] : ['review', 'Ver el diario de hoy'];
+  const color = st.pnlSistema > 0 ? 'var(--green)' : st.pnlSistema < 0 ? 'var(--red)' : 'var(--muted)';
+  const leccion = ls[0];
+  return `
+    <div class="dia-panel">
+      <div class="card dia-hoy">
+        <div class="dia-hoy-head">
+          <div>
+            <div class="dia-eyebrow">Hoy · ${dias[d.getDay()]}</div>
+            <div class="dia-fecha">${d.getDate()} de ${MONTHS_ES[d.getMonth()].toLowerCase()}</div>
+          </div>
+          <div class="dia-res">${st.count
+            ? `<b class="pnl-value" style="color:${color}">${fmtPct(st.pnlSistema, 1)}</b><span>${st.count} trade${st.count === 1 ? '' : 's'} hoy</span>`
+            : `<b>–</b><span>sin trades hoy</span>`}</div>
+        </div>
+        <div class="dia-steps">
+          ${paso('plan', 1, 'Diario inverso', 'Antes de empezar el día', e.plan)}
+          ${paso('trades', 2, 'Trades', ts.length ? `${ts.length} registrado${ts.length === 1 ? '' : 's'}` : e.sinOperar ? 'Día sin operar' : 'Aparecen solos', ts.length > 0 || e.sinOperar)}
+          ${paso('review', 3, 'Diario del trader', 'Al cerrar el día', e.review)}
+        </div>
+        <div class="dia-foot"><span class="dia-hint">${e.plan && e.review ? 'Diario de hoy completo.' : !e.plan ? 'Haz el diario inverso antes de abrir la plataforma.' : 'Cuando acabes la sesión, cierra el día con el diario del trader.'}</span>
+          <button type="button" class="btn primary" data-diario="${cta[0]}">${cta[1]}</button></div>
       </div>
-      <div class="cal-grid" id="psicoGrid"></div>
+      <div class="dia-side">
+        <div class="card dia-racha">
+          <div class="dia-racha-n"><b>${r.dias}</b><span>día${r.dias === 1 ? '' : 's'} seguido${r.dias === 1 ? '' : 's'} con diario</span></div>
+          <div class="dia-dots" title="Últimos 14 días laborables">${r.ultimos.map(x => `<i class="${x.plan && x.review ? 'full' : (x.plan || x.review) ? 'half' : ''} ${x.hoy ? 'hoy' : ''}" title="${x.dia}${x.plan ? ' · diario inverso' : ''}${x.review ? ' · diario del trader' : ''}"></i>`).join('')}</div>
+        </div>
+        <div class="card dia-leccion">
+          <div class="dia-eyebrow">Una lección tuya</div>
+          ${leccion
+            ? `<div class="dia-leccion-t">«${escapeHtml(leccion.texto)}»</div><div class="dia-leccion-f">${formatLongDate(leccion.dia)} · ${ls.length} lección${ls.length === 1 ? '' : 'es'} guardada${ls.length === 1 ? '' : 's'}</div>`
+            : `<div class="dia-leccion-f">Escribe una lección al cerrar un día. Te volverá otro día, antes de operar.</div>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderDaily(body) {
+  // En pantalla ancha el calendario va a la izquierda y el panel de hoy a la
+  // derecha, para que el mes entero quepa sin bajar. En estrecha, el panel arriba.
+  body.innerHTML = `
+    <div class="psico-daily">
+      <div class="psico-daily-cal">
+        <div class="psico-nav">
+          <button class="cal-btn" id="prevMonth">‹</button>
+          <span class="cal-month-label">${MONTHS_ES[calMonth]} ${calYear}</span>
+          <button class="cal-btn" id="nextMonth">›</button>
+        </div>
+        <div class="psico-cal-wrap">
+          <div class="cal-dow-row">
+            <div class="cal-dow">LUN</div>
+            <div class="cal-dow">MAR</div>
+            <div class="cal-dow">MIÉ</div>
+            <div class="cal-dow">JUE</div>
+            <div class="cal-dow">VIE</div>
+            <div class="cal-dow">SÁB</div>
+            <div class="cal-dow">DOM</div>
+          </div>
+          <div class="cal-grid" id="psicoGrid"></div>
+        </div>
+      </div>
+      ${diarioHoyHtml()}
     </div>
   `;
 
@@ -109,6 +172,7 @@ function renderDaily(body) {
     render(body.parentElement);
   });
 
+  body.querySelectorAll('[data-diario]').forEach(b => b.addEventListener('click', () => openDiarioModal(hoyDiario(), b.dataset.diario)));
   paintDailyGrid(body);
 }
 
@@ -125,13 +189,15 @@ function paintDailyGrid(body) {
   }
   for (let d = 1; d <= daysInMonth; d++) {
     const ds = `${calYear}-${pad(calMonth + 1)}-${pad(d)}`;
-    const stats = periodStats(state.trades, state.cuentas, ds, ds);
-    const hasReflex = !!findReflection('daily', ds);
+    const stats = periodStats(state.tradesVista, state.cuentas, ds, ds);
+    const diaEst = estadoDia(ds);
+    const hasReflex = diaEst.algo;
     const isToday = ds === today;
 
     let cls = 'cal-cell psico-day';
     if (stats.count) cls += ' has-data ' + (stats.pnlSistema > 0 ? 'profit' : stats.pnlSistema < 0 ? 'loss' : 'be');
-    if (hasReflex) cls += ' has-reflex';
+    // Un día sin trades se ve vacío: solo el número, sin marcas ni color.
+    if (hasReflex && stats.count) cls += ' has-reflex';
     if (isToday) cls += ' cal-today';
 
     const tpStr = stats.tp > 0 ? `${stats.tp}T` : '';
@@ -145,23 +211,23 @@ function paintDailyGrid(body) {
     const planParts = [];
     if (inPlanDay > 0) planParts.push(`<span style="color:var(--green);">✓ ${inPlanDay}</span>`);
     if (outOfPlanDay > 0) planParts.push(`<span style="color:var(--red);">✗ ${outOfPlanDay}</span>`);
+    // Va en la cabecera del día, junto al número: así no gasta una línea.
     const planLine = planParts.length
-      ? `<div class="psico-day-plan">${planParts.join(' · ')}</div>`
+      ? `<span class="psico-day-plan" title="Trades dentro y fuera del plan">${planParts.join(' ')}</span>`
       : '';
 
     html += `
       <div class="${cls}" data-day="${ds}">
         <div class="psico-day-head">
           <span class="cal-num">${d}</span>
-          ${hasReflex ? '<span class="psico-reflex-dot" title="Reflexión guardada">📝</span>' : ''}
+          ${stats.count ? `<span class="psico-day-marks">${planLine}${hasReflex ? '<span class="psico-reflex-dot" title="Reflexión guardada">' + ic('nota') + '</span>' : ''}</span>` : ''}
         </div>
         ${stats.count ? `
           <div class="psico-day-body">
             <div class="psico-day-pnl">${fmtPct(stats.pnlSistema, 1)}</div>
             <div class="psico-day-meta">${stats.count} trade${stats.count > 1 ? 's' : ''}${breakdown ? ' · ' + breakdown : ''}</div>
-            ${planLine}
           </div>
-        ` : '<div class="psico-day-body empty">–</div>'}
+        ` : ''}
       </div>
     `;
   }
@@ -169,6 +235,8 @@ function paintDailyGrid(body) {
   for (let i = 1; i <= rem; i++) html += `<div class="cal-cell other"><span class="cal-num">${i}</span></div>`;
 
   grid.innerHTML = html;
+  // Nº de semanas del mes (5 o 6): el alto de cada fila se reparte con él.
+  grid.style.setProperty('--psico-rows', Math.ceil((firstDow + daysInMonth) / 7));
 
   grid.querySelectorAll('[data-day]').forEach(el => {
     el.addEventListener('click', () => openDailyModal(el.dataset.day));
@@ -176,7 +244,7 @@ function paintDailyGrid(body) {
 }
 
 function openDailyModal(ds) {
-  openReflectionModal('daily', ds);
+  openDiarioModal(ds);
 }
 
 // Punto de entrada: abre el modal en modo LECTURA si ya hay una reflexión
@@ -184,6 +252,8 @@ function openDailyModal(ds) {
 // el modo lectura sobre un texto inexistente). Exportado para que otras
 // vistas (ej. calendario operativo) puedan reusarlo.
 export function openReflectionModal(type, period) {
+  // La diaria ya no es un texto libre: es el diario del día (plan, trades y revisión).
+  if (type === 'daily') { openDiarioModal(period); return; }
   const existing = findReflection(type, period);
   const content = existing && existing.content ? existing.content : '';
   const initialMode = content.trim() ? 'read' : 'edit';
@@ -231,7 +301,7 @@ function reflectionMeta(type, period) {
 // entre modos (openModal hace closeModal interno, así que reemplaza in-place).
 function renderReflectionModal(type, period, content, mode) {
   const meta = reflectionMeta(type, period);
-  const stats = periodStats(state.trades, state.cuentas, meta.dateFrom, meta.dateTo);
+  const stats = periodStats(state.tradesVista, state.cuentas, meta.dateFrom, meta.dateTo);
   const existingNow = findReflection(type, period);
   const hasExisting = !!existingNow;
 
@@ -263,7 +333,7 @@ function renderReflectionModal(type, period, content, mode) {
       },
     });
     actions.push({
-      label: '✏️ Editar',
+      label: ic('lapiz') + ' Editar',
       variant: 'primary',
       onClick: () => renderReflectionModal(type, period, content, 'edit'),
     });
@@ -290,6 +360,7 @@ function renderReflectionModal(type, period, content, mode) {
           close();
         } else {
           state.saveReflection(type, period, newContent);
+          showToast('Reflexión guardada');
           // Volvemos al modo lectura con el contenido recién guardado
           renderReflectionModal(type, period, newContent, 'read');
         }
@@ -359,7 +430,7 @@ function renderWeekly(body) {
 
 function renderWeekRow(monday) {
   const sunday = sundayOf(monday);
-  const stats = periodStats(state.trades, state.cuentas, monday, sunday);
+  const stats = periodStats(state.tradesVista, state.cuentas, monday, sunday);
   const existing = findReflection('weekly', monday);
   const isEmpty = stats.count === 0 && !existing;
 
@@ -372,7 +443,7 @@ function renderWeekRow(monday) {
         <div>
           <span class="psico-row-title">Sem. ${weekNum}</span>
           <span class="psico-row-sub">${fmtWeekRange(monday)}</span>
-          ${existing ? '<span class="psico-reflex-dot" title="Reflexión guardada">📝</span>' : ''}
+          ${existing ? '<span class="psico-reflex-dot" title="Reflexión guardada">' + ic('nota') + '</span>' : ''}
         </div>
         <div class="psico-stats-inline">${renderStatsInline(stats)}</div>
       </div>
@@ -407,14 +478,14 @@ function renderMonthly(body) {
 
 function renderMonthRow(year, monthIdx) {
   const ym = `${year}-${pad(monthIdx + 1)}`;
-  const stats = periodStats(state.trades, state.cuentas, firstDayOfMonth(ym), lastDayOfMonth(ym));
+  const stats = periodStats(state.tradesVista, state.cuentas, firstDayOfMonth(ym), lastDayOfMonth(ym));
   const existing = findReflection('monthly', ym);
   return `
     <div class="psico-row clickable" data-type="monthly" data-period="${ym}">
       <div class="psico-row-head">
         <div>
           <span class="psico-row-title">${MONTHS_ES[monthIdx]} ${year}</span>
-          ${existing ? '<span class="psico-reflex-dot" title="Reflexión guardada">📝</span>' : ''}
+          ${existing ? '<span class="psico-reflex-dot" title="Reflexión guardada">' + ic('nota') + '</span>' : ''}
         </div>
         <div class="psico-stats-inline">${renderStatsInline(stats)}</div>
       </div>
@@ -523,7 +594,7 @@ function findReflection(type, period) {
 function availableYears() {
   const set = new Set();
   set.add(new Date().getFullYear());
-  for (const t of state.trades) {
+  for (const t of state.tradesVista) {
     const y = +(t.date || '').substring(0, 4);
     if (y >= 2000) set.add(y);
   }

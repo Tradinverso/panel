@@ -1,3 +1,6 @@
+import { tradesSegunLiquidez } from '../utils/liquidez.js';
+import { STRATEGIES, SHEETS, sheetLabel } from '../utils/strategy-config.js';
+import { ic } from '../components/icons.js';
 // Vista "Stats grupales" (solo admin). Agrega los trades de los alumnos
 // seleccionados por grupo (GENERAL / Avanzados / Intermedios / Principiantes
 // / Sin nivel) y muestra KPIs + gráficos + ranking. No usa USD ni cuentas —
@@ -45,8 +48,12 @@ function saveSelectedGroups() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedGroups)); } catch (e) { /* ignore */ }
 }
 
+// Mis Alumnos cambia el perfil de un alumno (p. ej. Liquidez): la copia de aquí
+// ya no vale y se vuelve a cargar al entrar.
+export function resetGrupoCache() { cache = null; }
+
 export function grupoView(container) {
-  if (!auth.isAdmin()) {
+  if (!auth.veAlumnos()) {
     router.go('#/dashboard');
     return;
   }
@@ -80,6 +87,9 @@ async function render(container) {
   }
 }
 
+// Los trades de cada alumno como él los ve: sin Liquidez si la tiene desactivada.
+const tradesDe = s => tradesSegunLiquidez(s.trades, s.profile);
+
 function paint(container) {
   const students = cache || [];
 
@@ -91,12 +101,14 @@ function paint(container) {
   // estadísticas por hora del grupo sean comparables. Solo afecta a la vista.
   const adminTz = auth.timezone();
   const allTrades = studentsSel.flatMap(s =>
-    convertTradesTz(s.trades || [], (s.profile && s.profile.timezone) || DEFAULT_TZ, adminTz)
+    convertTradesTz(tradesDe(s), (s.profile && s.profile.timezone) || DEFAULT_TZ, adminTz)
       .map(t => ({ ...t, _ownerUid: s.uid })));
   const filtered = filterByPeriod(allTrades, grPeriod);
+  // Liquidez solo sale si algún alumno del grupo la tiene activa y con trades.
+  const hojas = SHEETS.filter(k => k !== 'LIQUIDEZ' || allTrades.some(t => t.sheet === 'LIQUIDEZ'));
 
   // ── Sub header + filtros temporales ───────────────────────
-  const months = monthsOf(students.flatMap(s => s.trades || []));
+  const months = monthsOf(students.flatMap(s => tradesDe(s)));
   clampPeriod(grPeriod, months);
 
   container.querySelector('#grupoSub').textContent = `${studentsSel.length} de ${students.length} alumnos · ${filtered.length} trades`;
@@ -120,7 +132,7 @@ function paint(container) {
     </div>
 
     ${filtered.length === 0
-      ? `<div class="empty"><div class="big">📊</div><div>Sin trades en el período / grupos seleccionados.</div></div>`
+      ? `<div class="empty"><div class="big">${ic('grupo')}</div><div>Sin trades en el período / grupos seleccionados.</div></div>`
       : `
         <div class="kpi-grid" id="grupoKpis"></div>
 
@@ -142,7 +154,7 @@ function paint(container) {
         </div>
 
         <div class="section-title">Por estrategia</div>
-        <div class="grid-3" id="grupoStrats"></div>
+        <div class="grid-3 strat-grid n${hojas.length}" id="grupoStrats"></div>
 
         <div class="section-title">Timing</div>
         <div class="grid-2">
@@ -255,7 +267,7 @@ function paint(container) {
   const nStudents = Math.max(1, studentsSel.length);
 
   // ── Por estrategia (HTML antes de los charts) ─────────────
-  body.querySelector('#grupoStrats').innerHTML = ['ZONAS', 'LIQUIDEZ', 'NASDAQ'].map(s => stratCard(s, filtered.filter(t => t.sheet === s), nStudents)).join('');
+  body.querySelector('#grupoStrats').innerHTML = hojas.map(s => stratCard(s, filtered.filter(t => t.sheet === s), nStudents)).join('');
 
   // ── Charts — en el siguiente frame (layout listo) para evitar el lienzo
   //    en blanco en el primer pintado (mismo patrón que dashboard/estrategias).
@@ -265,15 +277,13 @@ function paint(container) {
     if (!body.querySelector('#grupoEquity')) return;   // la vista cambió
     createEquity(body.querySelector('#grupoEquity'), [
       { key: 'ALL', label: 'Global', data: avgCurve(filtered) },
-      { key: 'ZONAS',    label: 'Zonas',    data: avgCurve(filtered.filter(t => t.sheet === 'ZONAS')) },
-      { key: 'LIQUIDEZ', label: 'Liquidez', data: avgCurve(filtered.filter(t => t.sheet === 'LIQUIDEZ')) },
-      { key: 'NASDAQ',   label: 'Nasdaq',   data: avgCurve(filtered.filter(t => t.sheet === 'NASDAQ')) },
+      ...hojas.map(k => ({ key: k, label: sheetLabel(k), data: avgCurve(filtered.filter(t => t.sheet === k)) })),
     ]);
     const m = monthlyPnl(filtered);
     createBar(body.querySelector('#grupoMonthly'),
       m.map(d => MONTHS_ES_SHORT[+d.month.split('-')[1] - 1] + ' ' + d.month.substring(2, 4)),
       m.map(d => +((perfMode === 'real' ? d.pnlReal : d.pnl) / nStudents).toFixed(2)));
-    ['ZONAS', 'LIQUIDEZ', 'NASDAQ'].forEach(s => {
+    hojas.forEach(s => {
       const sub = filtered.filter(t => t.sheet === s);
       const c = tradeCounts(sub);
       const donut = body.querySelector(`[data-strat-donut="${s}"]`);
@@ -282,8 +292,8 @@ function paint(container) {
     createHourBar(body.querySelector('#grupoHour'), wrByHour(filtered));
     createDayBar(body.querySelector('#grupoDay'), wrByDay(filtered));
     renderHeatmap(body.querySelector('#grupoHeatmap'), filtered);
-    const ls = ['ZONAS', 'LIQUIDEZ', 'NASDAQ'].map(sheet => ({
-      label: sheet.charAt(0) + sheet.slice(1).toLowerCase(),
+    const ls = hojas.map(sheet => ({
+      label: sheetLabel(sheet),
       ...longVsShort(filtered.filter(t => t.sheet === sheet)),
     }));
     createLongShort(body.querySelector('#grupoLs'), ls);
@@ -357,8 +367,8 @@ function paintKpis(body, trades, students) {
 }
 
 function stratCard(sheet, sub, nStudents) {
-  const cls = { ZONAS: 'zonas', LIQUIDEZ: 'liquidez', NASDAQ: 'nasdaq' }[sheet];
-  const label = sheet.charAt(0) + sheet.slice(1).toLowerCase();
+  const color = STRATEGIES[sheet].color;
+  const label = sheetLabel(sheet);
   const n = Math.max(1, nStudents);
   const c = tradeCounts(sub);
   const wr = winrate(sub);
@@ -370,7 +380,7 @@ function stratCard(sheet, sub, nStudents) {
       <div class="card-title">${label}</div>
       <div class="card-sub">${c.total} trades · media por alumno</div>
       <div class="mini-stats">
-        <div><div class="mini-stat-val" style="color:var(--${cls});">${fmtPctNoSign(wr, 0)}</div><div class="mini-stat-lbl">Winrate</div></div>
+        <div><div class="mini-stat-val" style="color:${color};">${fmtPctNoSign(wr, 0)}</div><div class="mini-stat-lbl">Winrate</div></div>
         <div><div class="mini-stat-val" style="color:${pnlAvg >= 0 ? 'var(--green)' : 'var(--red)'};">${fmtPct(pnlAvg, 1)}</div><div class="mini-stat-lbl">P&L sist.</div></div>
         <div><div class="mini-stat-val" style="color:${pnlRealAvg >= 0 ? 'var(--green)' : 'var(--red)'};">${fmtPct(pnlRealAvg, 1)}</div><div class="mini-stat-lbl">P&L real</div></div>
         <div><div class="mini-stat-val" style="color:var(--orange);">${fmtNum(pf)}</div><div class="mini-stat-lbl">Profit Factor</div></div>
@@ -447,10 +457,10 @@ const LEVEL_ORDER = { avanzado: 0, intermedio: 1, principiante: 2, '': 3 };
 function paintRanking(body, students) {
   // Construir filas con stats individuales del alumno (en el período filtrado).
   const rows = students.map(s => {
-    const trs = filterByPeriod(s.trades || [], grPeriod);
+    const trs = filterByPeriod(tradesDe(s), grPeriod);
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const monthTrades = (s.trades || []).filter(t => (t.date || '').startsWith(ym));
+    const monthTrades = tradesDe(s).filter(t => (t.date || '').startsWith(ym));
     return {
       uid: s.uid,
       nombre: s.profile?.nombre || s.profile?.email?.split('@')[0] || '—',

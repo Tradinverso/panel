@@ -1,6 +1,4 @@
 /* ── Pantalla de login ───────────────────────────────────── */
-body[data-auth="false"] #sidebar { display: none; }
-body[data-auth="false"] { grid-template-columns: 1fr; }
 body[data-auth="false"] #view {
   max-width: none; padding: 0;
   display: flex; align-items: center; justify-content: center;
@@ -38,6 +36,12 @@ body[data-auth="false"] #view {
   padding: 12px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.25);
 }
+/* Logo principal de la marca (isotipo encima del nombre, color sobre negro):
+   va sobre su placa negra en cualquier tema. En el tema Tradinverso la placa
+   se funde con la tarjeta (ver skins.css). */
+.auth-logo-img.marca { max-width: 250px; box-sizing: border-box; padding: 28px 36px; background: #000; border-radius: 24px; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.auth-ver { letter-spacing: .08em; opacity: .7; text-transform: none; margin-left: 4px; }
+.auth-sub { font-size: 12px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
 .auth-title { font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: -0.4px; color: var(--text-strong); }
 
 .auth-form { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
@@ -106,6 +110,7 @@ body[data-auth="false"] #view {
 }
 .boot-splash .brand-logo { width: 56px; height: 56px; border-radius: 14px; font-size: 24px; }
 .boot-splash .splash-logo { width: 140px; height: auto; border-radius: 14px; background: #fff; padding: 10px; }
+.boot-splash .splash-logo.marca { width: 220px; box-sizing: border-box; background: #000; padding: 24px 30px; border-radius: 22px; border: 1px solid rgba(255,255,255,.1); }
 .boot-splash-text { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 
 /* ── Banner de impersonation (admin viendo como alumno) ──── */
@@ -167,20 +172,3 @@ body[data-auth="false"] #view {
 .conn-badge.online .conn-dot  { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .conn-badge.offline .conn-dot { background: var(--orange); }
 
-/* ── Sidebar: pie — zona horaria + reloj + salir ─────────── */
-.sidebar-foot { display: flex; align-items: stretch; gap: 6px; margin: 6px 0 10px; }
-/* Zona horaria + fecha/hora actual — chip en el pie, justo bajo Ajustes */
-.user-tz {
-  flex: 1; min-width: 0;
-  display: flex; flex-direction: column; gap: 4px;
-  padding: 8px 11px; border-radius: 8px;
-  font-size: 12px; font-family: var(--mono); color: var(--muted);
-  text-decoration: none; background: var(--glass-2); border: 1px solid var(--border);
-  transition: color var(--dur), border-color var(--dur), background var(--dur);
-}
-.user-tz .tz-line { display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.user-tz svg { width: 14px; height: 14px; flex: none; }
-.user-tz span { overflow: hidden; text-overflow: ellipsis; }
-.user-tz:hover { color: var(--text); border-color: var(--glass-border); background: var(--cyan-bg); }
-.user-tz.warn { color: var(--orange); border-color: rgba(255,162,58,0.35); background: var(--orange-bg); }
-.user-tz.warn:hover { color: var(--orange); border-color: var(--orange); }

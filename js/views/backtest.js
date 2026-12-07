@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 // Sección BACKTESTING — histórico de operaciones backtesteadas por estrategia,
 // SEPARADO del journal real (state.backtests / users/{uid}/backtests).
 // Un ítem en el menú, las 3 estrategias como pestañas; cada una con sus KPIs,
@@ -123,7 +124,7 @@ function render(container, sheet) {
   // operativa; solo sirve para repasar lo que se escapó, y para eso está su
   // propia pestaña.
   const allSheet = esNoTomados
-    ? state.backtests.filter(t => t.not_taken === true)
+    ? state.backtestsVista.filter(t => t.not_taken === true)
     : state.backtests.filter(t => t.sheet === sheet && t.not_taken !== true);
   if (!esNoTomados) btSheetF = 'all';   // el filtro de estrategia solo vive ahí
   const all = filtro(allSheet);
@@ -136,7 +137,7 @@ function render(container, sheet) {
   // También se crea desde aquí: el formulario lleva dentro el selector de
   // estrategia y nace ya marcado como no tomado. Se crea donde va a vivir, en
   // vez de crearlo en su estrategia y verlo desaparecer de allí al guardar.
-  const botonNuevo = `<button class="btn primary" id="btNewBtn">+ ${esNoTomados ? 'Nuevo no tomado' : 'Nuevo trade'}</button>`;
+  const botonNuevo = `<button class="btn primary" id="btNewBtn">+ ${esNoTomados ? 'Nuevo no tomado' : 'Nuevo backtest'}</button>`;
   const subtituloBase = esNoTomados
     ? 'Trades que se escaparon · NO cuentan en las estadísticas de cada estrategia'
     : 'Histórico de backtests · separado de tu journal real';
@@ -152,7 +153,7 @@ function render(container, sheet) {
         <div class="page-actions">${botonNuevo}</div>
       </div>
       <div class="empty">
-        <div class="big">${esNoTomados ? '👀' : '🧪'}</div>
+        <div class="big">${esNoTomados ? ic('ojo') : ic('backtest')}</div>
         <div>${esNoTomados
           ? 'Aún no has registrado ningún trade <b>no tomado</b>.<br>Cuando una señal aparezca y no entres, dale a <b>+ Nuevo no tomado</b>:<br>eliges la estrategia dentro y queda aquí, sin ensuciar sus estadísticas.'
           : `Aún no hay backtests de ${meta.label}. Registra aquí tus operaciones backtesteadas<br>para validar la operativa con datos — sin mezclarlas con tu cuenta real.<br><br>¿Los tienes en tu plantilla de Sheets? <a href="#/bt-importar">Impórtalos de golpe →</a>`}</div>
@@ -174,7 +175,7 @@ function render(container, sheet) {
         ${filtrosHtml(allSheet, meta, esNoTomados)}
       </div>
       <div class="empty">
-        <div class="big">🔍</div>
+        <div class="big">${ic('buscar')}</div>
         <div>Ninguno pasa esos filtros. Ajústalos arriba o límpialos.</div>
       </div>`;
     wire(container, sheet);
@@ -263,7 +264,7 @@ function render(container, sheet) {
 
     ${all.some(t => STRATEGIES[t.sheet]?.models) ? `
     <div class="card table-card" style="margin-top:16px;">
-      <div class="card-title">Por modelo de entrada${esNoTomados ? ' <span style="color:var(--muted);font-weight:400;">(Nasdaq)</span>' : ''}</div>
+      <div class="card-title">Por modelo de entrada${esNoTomados ? ' <span style="color:var(--muted);font-weight:400;">(NQ)</span>' : ''}</div>
       <table class="data-table"><thead><tr>
         <th>Modelo</th><th>Trades</th><th>WR</th><th>P&L</th><th>PF</th>
       </tr></thead><tbody id="btModels"></tbody></table>

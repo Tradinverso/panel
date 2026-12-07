@@ -1,3 +1,4 @@
+import { ic } from '../components/icons.js';
 import { state } from '../state.js';
 import {
   winrate, pnlPct, pnlPctReal, profitFactor, maxDrawdown, maxStreak, bestTpStreakPnl,
@@ -103,10 +104,18 @@ function wireFiltros(container, sheet) {
   });
 }
 
+// "+ Nuevo trade" abre el formulario con esta estrategia ya elegida.
+function headerActions(sheet) {
+  return `
+    <div class="page-actions">
+      <a class="btn primary" href="#/nuevo?s=${sheet}">+ Nuevo trade</a>
+    </div>`;
+}
+
 function render(container, sheet) {
   const meta = STRAT_META[sheet];
   if (!meta.models) fModel = 'all';
-  const allSheet = state.trades.filter(t => t.sheet === sheet);
+  const allSheet = state.tradesVista.filter(t => t.sheet === sheet);
   const all = filtro(allSheet);
 
   if (!allSheet.length) {
@@ -117,11 +126,11 @@ function render(container, sheet) {
           <h1>${meta.label} <span style="color:${meta.color}">·</span> Análisis</h1>
           <div class="sub">${meta.desc}</div>
         </div>
+        ${headerActions(sheet)}
       </div>
       <div class="empty">
-        <div class="big">📊</div>
+        <div class="big">${ic('grupo')}</div>
         <div>Aún no hay trades de ${meta.label}.</div>
-        <a class="btn primary" href="#/nuevo" style="margin-top:20px;display:inline-flex;">Añadir trade</a>
       </div>
     `;
     return;
@@ -136,13 +145,11 @@ function render(container, sheet) {
           <h1>${meta.label} <span style="color:${meta.color}">·</span> Análisis</h1>
           <div class="sub">0 de ${allSheet.length} trades con esos filtros</div>
         </div>
-        <div class="page-actions">
-          <a class="btn primary" href="#/nuevo">+ Nuevo trade</a>
-        </div>
+        ${headerActions(sheet)}
         ${filtrosHtml(allSheet)}
       </div>
       <div class="empty">
-        <div class="big">🔍</div>
+        <div class="big">${ic('buscar')}</div>
         <div>Ningún trade de ${meta.label} pasa esos filtros. Ajústalos arriba o límpialos.</div>
       </div>`;
     wireFiltros(container, sheet);
@@ -165,9 +172,7 @@ function render(container, sheet) {
         <h1>${meta.label} <span style="color:${meta.color}">·</span> Análisis</h1>
         <div class="sub">${meta.desc} · ${all.length}${all.length !== allSheet.length ? ` de ${allSheet.length}` : ''} trades</div>
       </div>
-      <div class="page-actions">
-        <a class="btn primary" href="#/nuevo">+ Nuevo trade</a>
-      </div>
+      ${headerActions(sheet)}
       ${filtrosHtml(allSheet)}
     </div>
 

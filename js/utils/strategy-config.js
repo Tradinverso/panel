@@ -98,11 +98,42 @@ export function modelLabel(code) {
   return MODEL_LABELS[code] || code;
 }
 
-export const STRATEGIES = {
+// Objetivo de TP de cada estrategia, en R: [mínimo, máximo].
+// Zonas va a TP fijo de 2R; Liquidez se mueve entre 2R y 3R; Nasdaq entre 1,5R
+// y 2R. Lo usan los atajos de resultado de Nuevo trade y el diagnóstico de
+// "cierres antes del objetivo" (un TP por debajo del mínimo).
+export const TP_RANGE = { ZONAS: [2, 2], LIQUIDEZ: [2, 3], NASDAQ: [1.5, 2], NQ_LONDRES: [1.5, 2] };
+// Tope de cordura del % P&L (va en R): por encima de esto es casi seguro que
+// se han apuntado pips o dólares.
+export const R_MAXIMO = 10;
+export const fmtR = n => String(n).replace('.', ',');
+export function tpRangeLabel(sheet) {
+  const r = TP_RANGE[sheet];
+  if (!r) return '';
+  return r[0] === r[1] ? `${fmtR(r[0])}R` : `${fmtR(r[0])}–${fmtR(r[1])}R`;
+}
+
+// Motivo de salida de un trade (campo opcional `exit_reason`).
+//   tp / sl / be        → salió donde estaba previsto (se deduce del resultado)
+//   miedo / noticia / tiempo → lo cerró el trader a mano antes de tiempo
+// Sirve para saber POR QUÉ se cierran trades antes del objetivo.
+export const MOTIVOS_SALIDA = [
+  { value: 'tp', label: 'TP' }, { value: 'sl', label: 'SL' }, { value: 'be', label: 'Break even' },
+  { value: 'miedo', label: 'Manual · miedo' }, { value: 'noticia', label: 'Manual · noticia' }, { value: 'tiempo', label: 'Manual · tiempo' },
+];
+export const esMotivoManual = v => v === 'miedo' || v === 'noticia' || v === 'tiempo';
+export const motivoLabel = v => { const m = MOTIVOS_SALIDA.find(x => x.value === v); return m ? m.label : ''; };
+export function motivoPorResultado(pnl) {
+  if (typeof pnl !== 'number' || !isFinite(pnl)) return '';
+  return pnl > 0.2 ? 'tp' : pnl < -0.2 ? 'sl' : 'be';
+}
+
+const BASE = {
   ZONAS: {
     label: 'Zonas',
     color: 'var(--zonas)',
     cls: 'zonas',
+    colorVar: '--zonas', route: '#/zonas', btRoute: '#/bt-zonas', sub: 'Forex, Oro y Oil', corto: 'Z',
     desc: 'Reacciones en zonas técnicas en EUR/USD, GBP/USD, ORO y OIL',
     pairs: ['EUR/USD', 'GBP/USD', 'ORO', 'OIL'],
     // Dos filas: divisas arriba (EUR/USD · GBP/USD), ORO · OIL abajo.
@@ -125,6 +156,7 @@ export const STRATEGIES = {
     label: 'Liquidez',
     color: 'var(--liquidez)',
     cls: 'liquidez',
+    colorVar: '--liquidez', route: '#/liquidez', btRoute: '#/bt-liquidez', sub: 'EUR/USD', corto: 'L',
     desc: 'Operativa de liquidez en EUR/USD y GBP/USD · puntos líquidos, rangos y noticias',
     pairs: ['EUR/USD', 'GBP/USD'],
     pairFixed: false,
@@ -151,9 +183,12 @@ export const STRATEGIES = {
     ],
   },
   NASDAQ: {
-    label: 'Nasdaq',
+    // Antes "Nasdaq". La clave interna (NASDAQ) no cambia: los trades guardados
+    // siguen siendo suyos.
+    label: 'NQ Nueva York',
     color: 'var(--nasdaq)',
     cls: 'nasdaq',
+    colorVar: '--nasdaq', route: '#/nasdaq', btRoute: '#/bt-nasdaq', sub: 'NQ Futuros · Nueva York', corto: 'NY',
     desc: 'Operativa de liquidez en NQ Futuros · sesión Nueva York',
     pairs: ['NQ'],
     pairFixed: true,
@@ -162,7 +197,6 @@ export const STRATEGIES = {
     entries: NQ_ENTRIES,
     entriesCols: 3,
     entriesRowStarts: ['FVG'],
-    // Solo NASDAQ tiene modelos: en el resto de estrategias el campo no aparece.
     models: NQ_MODELS,
     // Una sola zona por trade; varios tipos de entrada (p. ej. IFVG + BPR): en
     // las estadísticas por entrada el trade cuenta en cada una.
@@ -179,3 +213,34 @@ export const STRATEGIES = {
     ],
   },
 };
+
+// NQ Londres: la misma operativa de NQ (zonas, entradas, modelos, objetivo de
+// 1,5–2R y campos), en la sesión de Londres. Es una copia de NQ Nueva York con
+// su nombre, su color y sus rutas; lo que haya que quitarle se cambia aquí.
+BASE.NQ_LONDRES = {
+  ...BASE.NASDAQ,
+  label: 'NQ Londres',
+  color: 'var(--nqlondres)',
+  cls: 'nqlondres',
+  colorVar: '--nqlondres', route: '#/nq-londres', btRoute: '#/bt-nq-londres', sub: 'NQ Futuros · Londres', corto: 'LD',
+  desc: 'Operativa de liquidez en NQ Futuros · sesión Londres',
+  // Zonas: las de NQ, pero la sesión de referencia cambia. Operando en Londres
+  // no tiene sentido la zona LONDON; en su sitio va NEW YORK (la sesión anterior).
+  zones: NQ_ZONES.map(z => (z === 'LONDON' ? 'NEW YORK' : z)),
+};
+
+// Orden en toda la app (pestañas, tarjetas, tablas, exportación).
+export const SHEETS = ['ZONAS', 'NQ_LONDRES', 'NASDAQ', 'LIQUIDEZ'];
+export const STRATEGIES = Object.fromEntries(SHEETS.map(k => [k, BASE[k]]));
+
+// ¿Es una estrategia de NQ? (par fijo "NQ", mismos campos al importar y exportar)
+export const esNQ = sheet => sheet === 'NASDAQ' || sheet === 'NQ_LONDRES';
+export const sheetLabel = sheet => (STRATEGIES[sheet] && STRATEGIES[sheet].label) || sheet || '';
+export const sheetCls = sheet => (STRATEGIES[sheet] && STRATEGIES[sheet].cls) || '';
+// Estrategias que se enseñan a quien está usando la app (o al alumno que el admin
+// está viendo). Liquidez solo sale si la tiene activa: lo decide `state`
+// (utils/liquidez.js), que registra aquí su respuesta para no cruzar imports.
+let liquidezActiva = () => true;
+export function setProveedorLiquidez(fn) { liquidezActiva = fn; }
+export const sheetsVisibles = () => (liquidezActiva() ? SHEETS : SHEETS.filter(k => k !== 'LIQUIDEZ'));
+export const sheetVisible = sheet => sheetsVisibles().includes(sheet);
