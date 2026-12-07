@@ -31,7 +31,7 @@ import {
   withSensacion, sensacionStats,
   NEGATIVAS, POSITIVAS,
 } from './sensaciones.js';
-import { STRATEGIES, TP_RANGE, R_MAXIMO, tpRangeLabel, esMotivoManual, SHEETS } from './strategy-config.js';
+import { STRATEGIES, TP_RANGE, R_MAXIMO, tpRangeLabel, esMotivoManual, SHEETS, zonasEstadistica } from './strategy-config.js';
 import { fmtPct } from './number-format-es.js';
 import { tzHourDiff, todayLocal } from './timezone.js';
 import { auth } from '../auth.js';
@@ -707,7 +707,9 @@ export function buildAlerts(trades, ctx = {}) {
     const out = [];
     for (const sheet of SHEETS) {
       const sub = limpios.filter(t => t.sheet === sheet);
-      const lista = t => Array.isArray(t[campo]) ? t[campo] : (t[campo] ? [t[campo]] : []);
+      // Zona: solo la principal (como en las estadísticas por zona).
+      const lista = t => campo === 'zone' ? zonasEstadistica(t)
+        : Array.isArray(t[campo]) ? t[campo] : (t[campo] ? [t[campo]] : []);
       for (const v of new Set(sub.flatMap(lista))) {
         const con = resumenR(sub.filter(t => lista(t).includes(v)));
         const sin = resumenR(sub.filter(t => !lista(t).includes(v)));

@@ -73,6 +73,7 @@ export const AYUDA_PAGINAS = {
         '<b>Ejecución y psicología</b>: si has seguido el plan, cómo te sentías al entrar, el motivo de salida y si entraste justo después de una pérdida.',
         '<b>Tiempos y notas</b>: fecha, horas, enlaces a los gráficos y tu reflexión.',
       ] },
+      { t: 'Si coinciden varias zonas', p: 'Márcalas todas, por ejemplo ORB y ASIA. <b>La primera que pulsas es la principal</b> (lleva un 1) y es la única que cuenta en las estadísticas por zona, para que el trade no cuente dos veces. Si quitas la principal, pasa a serlo la siguiente. Al filtrar por zona, el trade sale con cualquiera de las suyas.' },
       { t: 'Por qué importan las preguntas de psicología', p: '<b>¿Has seguido el plan?</b> y <b>la sensación al entrar</b> son lo que más avisa de un problema. Con tus propios trades, la app te enseña cómo te va cuando entras fuera del plan o con miedo. Si no las rellenas, ese aviso no puede existir.' },
       { t: 'Motivo de salida', p: 'Se marca solo según el resultado (TP, SL o Break even). Cámbialo si cerraste a mano: por miedo, por una noticia o por tiempo. Así sabrás cuánto te cuestan los cierres a mano.' },
       { t: '¿Entrada tras una pérdida?', p: 'Opcional. Marcarlo ayuda a detectar los trades de venganza, que suelen salir peor que el resto.' },
@@ -152,6 +153,12 @@ export const AYUDA_PAGINAS = {
         '<b>Importar</b>: para traer backtests desde una hoja de cálculo.',
       ] },
       { t: 'Cómo se usa', p: 'Pulsa <b>+ Nuevo backtest</b> para registrar uno. Los backtests y los no tomados <b>no cuentan</b> en tus estadísticas reales ni en tu Disciplina.' },
+      { t: 'El calendario', lista: [
+        'Cada estrategia tiene el suyo. Cada día enseña sus backtests por la fecha del gráfico: cuántos, TP y SL, y el resultado del día.',
+        'Pulsa un día para ver sus backtests o apuntar uno nuevo con esa fecha.',
+        'Si repasaste un día y no hubo trade, márcalo como <b>día sin trade</b>. Así sabes qué días ya están backtesteados y cuáles te faltan. No cambia tus estadísticas.',
+      ] },
+      { t: 'Varias zonas', p: 'Si coinciden varias, márcalas todas. La primera que pulsas es la principal y es la única que cuenta en las estadísticas por zona.' },
     ],
   },
 
@@ -287,6 +294,11 @@ export const QUE_HA_CAMBIADO = [
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
 // `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-07', titulo: 'Varias zonas y calendario de backtesting', puntos: [
+    'En Zonas, NQ Londres y NQ Nueva York puedes marcar <b>varias zonas</b> en un trade, en el journal y en backtesting. <b>La primera es la principal</b> y es la que cuenta en las estadísticas.',
+    'Cada estrategia de Backtesting tiene su <b>calendario</b>: los días que has backtesteado y su resultado.',
+    'Un día que repasaste sin trade se puede marcar como <b>día sin trade</b>, para saber qué días te faltan.',
+  ] },
   { fecha: '2026-12-07', equipo: true, titulo: 'Mis Alumnos, más claro', puntos: [
     'Columnas nuevas y ordenables: Trades, WR, P&L, Mes, Disciplina, <b>Backtesting</b>, <b>Última actividad</b> y Alertas.',
     'Del backtesting de cada alumno ves cuántos trades tiene, su WR y cuándo hizo el último.',

@@ -89,9 +89,11 @@ function canonicalZone(s) {
 }
 
 // Convierte un valor (string, array, null) a array de strings no vacíos.
+// Un texto con varias separadas por « · » o « + » (como las exporta el Excel o
+// el CSV) se parte en varias, en su orden: la primera sigue siendo la principal.
 function toStrArr(v) {
   if (Array.isArray(v)) return v.map(x => String(x || '').trim()).filter(Boolean);
-  if (typeof v === 'string' && v.trim()) return [v.trim()];
+  if (typeof v === 'string' && v.trim()) return v.split(/\s+[·+]\s+/).map(x => x.trim()).filter(Boolean);
   return [];
 }
 

@@ -142,7 +142,10 @@ const BASE = {
     pairFixed: false,
     zones: ['> 7 días', 'Entre 2 y 7 días', '< 2 días', 'Retest'],
     entries: ['Clásica', 'Otras', 'Volumen'],
-    zonesMulti: false,
+    // Varias zonas si coinciden; la PRIMERA que se marca es la principal y es
+    // la única que cuenta en las estadísticas por zona (zonasEstadistica).
+    zonesMulti: true,
+    zonePrincipal: true,
     entriesMulti: false,
     showRR: false,
     showPip: false,
@@ -198,9 +201,12 @@ const BASE = {
     entriesCols: 3,
     entriesRowStarts: ['FVG'],
     models: NQ_MODELS,
-    // Una sola zona por trade; varios tipos de entrada (p. ej. IFVG + BPR): en
-    // las estadísticas por entrada el trade cuenta en cada una.
-    zonesMulti: false,
+    // Varias zonas si coinciden (p. ej. ORB + ASIA): la PRIMERA que se marca es
+    // la principal y es la única que cuenta en las estadísticas por zona
+    // (zonasEstadistica). Varios tipos de entrada (p. ej. IFVG + BPR): en las
+    // estadísticas por entrada el trade cuenta en cada una.
+    zonesMulti: true,
+    zonePrincipal: true,
     entriesMulti: true,
     // Sin campo RR: el % P&L ya es la R conseguida, y el RR planeado no aporta
     // (el "RR medio" se calcula de los TP realizados, ver calculations.avgRR).
@@ -232,6 +238,15 @@ BASE.NQ_LONDRES = {
 // Orden en toda la app (pestañas, tarjetas, tablas, exportación).
 export const SHEETS = ['ZONAS', 'NQ_LONDRES', 'NASDAQ', 'LIQUIDEZ'];
 export const STRATEGIES = Object.fromEntries(SHEETS.map(k => [k, BASE[k]]));
+
+// Zonas con las que un trade cuenta en las estadísticas por zona. Con
+// `zonePrincipal` (Zonas y NQ), solo la principal, la primera: así un trade
+// ORB + ASIA cuenta una vez. Sin él (Liquidez, retirada) cuenta en todas,
+// como siempre. Los filtros, en cambio, encuentran el trade por cualquiera.
+export function zonasEstadistica(t) {
+  const z = Array.isArray(t?.zone) ? t.zone : (t?.zone ? [t.zone] : []);
+  return STRATEGIES[t?.sheet]?.zonePrincipal ? z.slice(0, 1) : z;
+}
 
 // ¿Es una estrategia de NQ? (par fijo "NQ", mismos campos al importar y exportar)
 export const esNQ = sheet => sheet === 'NASDAQ' || sheet === 'NQ_LONDRES';

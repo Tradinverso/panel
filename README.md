@@ -304,6 +304,19 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   permisos (Equipo, Crea alumnos, Liquidez) están en el botón ⚙ de cada fila
   (`openPermisosModal`, solo admin) y solo se guarda lo que cambia. El backup reutiliza esos
   backtests si ya están cargados. Novedades con `equipo: true` solo las ven admin y equipo.
+- **Varias zonas con principal** (`zonePrincipal` en `js/utils/strategy-config.js`, en Zonas, NQ
+  Londres y NQ Nueva York): `zone` ya era un array; ahora se pueden marcar varias y **la primera
+  es la principal** (el orden es el de los clics; las pastillas la marcan con `principal: true`
+  en `js/components/pills.js`). Las estadísticas por zona y el «con/sin zona» del Diagnóstico
+  cuentan solo la principal (`zonasEstadistica`); los filtros encuentran el trade por cualquiera.
+  Liquidez sigue contando en cada zona, como antes. Al importar, un texto «ORB · ASIA» o
+  «ORB + ASIA» (como lo exportan el Excel y el CSV) se parte en varias (`toStrArr` en state.js).
+- **Calendario del backtesting** (`js/components/backtest-calendar.js`, en cada estrategia de
+  Backtesting): días por la fecha del gráfico, con nº de trades, TP/SL/BE y % del día. Un día sin
+  backtests se puede marcar «día sin trade»: se guarda en la config del usuario,
+  `config.btSinTrade = { SHEET: ['AAAA-MM-DD', …] }`, sin colección nueva ni cambio de reglas.
+  Va en el backup del admin (que la restaura) y en la copia personal (cuyo importador no
+  restaura la config). No se mezcla con `sinOperar` del diario del journal.
 - **Firmas que usamos** (al final de Cuentas): las prop firms y herramientas de la academia con su
   enlace de afiliado y su código, con filtro Futuros / CFDs. La lista está en `js/utils/firmas.js`
   (añadir, quitar o cambiar una es editar una entrada; el orden de la lista es el de la rejilla,

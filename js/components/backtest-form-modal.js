@@ -31,7 +31,8 @@ import { showToast } from './toast.js';
 // corregir el error en cualquiera de las dos direcciones (si no, un trade mal
 // marcado se quedaría atrapado en su pestaña para siempre).
 export function openBacktestFormModal(sheet, existing, onSaved, draft = null, opts = {}) {
-  const { pickSheet = false, notTaken = false } = opts;
+  // fecha: para un backtest nuevo desde un día del calendario.
+  const { pickSheet = false, notTaken = false, fecha = null } = opts;
   // Con pickSheet y sin estrategia elegida aún, se arranca por la primera.
   const sheetActual = sheet || (draft && draft.sheet) || Object.keys(STRATEGIES)[0];
   sheet = sheetActual;
@@ -60,7 +61,7 @@ export function openBacktestFormModal(sheet, existing, onSaved, draft = null, op
     zone: [],
     entry: meta.entries && meta.entries.length === 1 ? [meta.entries[0]] : [],
     model: '',
-    date: todayLocal(auth.timezone()),
+    date: fecha || todayLocal(auth.timezone()),
     open_str: '',
     close_str: '',
     pnl_pct: '',
@@ -101,7 +102,7 @@ export function openBacktestFormModal(sheet, existing, onSaved, draft = null, op
         </div>
         <div class="form-row">
           <div class="form-field">
-            <label class="form-label">Zona <span class="required">*</span></label>
+            <label class="form-label">Zona <span class="required">*</span>${meta.zonePrincipal ? ' <span style="color:var(--muted);font-size:11px;">(varias permitidas · la primera es la principal)</span>' : ''}</label>
             <div data-field="zone"></div>
             ${!meta.zonesMulti && data.zone.filter(x => meta.zones.includes(x)).length > 1 ? `
               <div class="legacy-note" data-multi="zone">
@@ -241,7 +242,7 @@ export function openBacktestFormModal(sheet, existing, onSaved, draft = null, op
   });
   const zonePills = renderPills(root.querySelector('[data-field="zone"]'), {
     name: 'zone', options: meta.zones, value: data.zone, variant: meta.zonesCols ? `cols-${meta.zonesCols}` : '',
-    multi: !!meta.zonesMulti,
+    multi: !!meta.zonesMulti, principal: !!meta.zonePrincipal,
     // Al elegir de la lista, un valor antiguo se sustituye (ver trade-edit-modal).
     onChange: v => { data.zone = limpiar(meta.zonesMulti ? v : (v ? [v] : []), meta.zones); quitarAviso('zone'); },
   });

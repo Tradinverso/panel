@@ -145,7 +145,7 @@ function renderForm(wrap, side, sheet, data, onSaved) {
         ${meta.models ? row('Modelo de entrada', '<div data-field="model"></div>', { required: true }) : ''}
         ${!meta.pairFixed ? row('Par', '<div data-field="pair"></div>', { required: true }) : ''}
         ${row('Setup', '<div data-field="setup"></div>', { required: true })}
-        ${row('Zona', '<div data-field="zone"></div>', { required: true, hint: meta.zonesMulti ? 'puedes marcar varias' : '' })}
+        ${row('Zona', '<div data-field="zone"></div>', { required: true, hint: meta.zonePrincipal ? 'si coinciden varias, márcalas: la primera es la principal' : meta.zonesMulti ? 'puedes marcar varias' : '' })}
         ${meta.showEntry ? row('Tipo de entrada', '<div data-field="entry"></div>', { required: true, hint: meta.entriesMulti ? 'puedes marcar varias' : '' }) : ''}
       </div>
 
@@ -293,7 +293,7 @@ function renderForm(wrap, side, sheet, data, onSaved) {
   });
   const zonePills = renderPills(wrap.querySelector('[data-field="zone"]'), {
     name: 'zone', options: meta.zones, value: data.zone, variant: meta.zonesCols ? `cols-${meta.zonesCols}` : '',
-    multi: !!meta.zonesMulti,
+    multi: !!meta.zonesMulti, principal: !!meta.zonePrincipal,
     onChange: v => { data.zone = meta.zonesMulti ? v : (v ? [v] : []); update(); },
   });
   let entryPills = null;

@@ -79,7 +79,7 @@ export function openEditTradeModal(trade) {
 
         <div class="form-row">
           <div class="form-field">
-            <label class="form-label">Zona${meta.zonesMulti ? ' <span style="color:var(--muted);font-size:11px;">(varias permitidas)</span>' : ''}</label>
+            <label class="form-label">Zona${meta.zonePrincipal ? ' <span style="color:var(--muted);font-size:11px;">(varias permitidas · la primera es la principal)</span>' : meta.zonesMulti ? ' <span style="color:var(--muted);font-size:11px;">(varias permitidas)</span>' : ''}</label>
             <div data-field="zone"></div>
             ${!meta.zonesMulti && data.zone.filter(x => meta.zones.includes(x)).length > 1 ? `
               <div class="legacy-note" data-multi="zone">
@@ -223,7 +223,7 @@ export function openEditTradeModal(trade) {
     const zoneEl = root.querySelector('[data-field="zone"]');
     const zonePills = zoneEl && renderPills(zoneEl, {
       name: 'zone', options: meta.zones, value: data.zone, variant: meta.zonesCols ? `cols-${meta.zonesCols}` : '',
-      multi: !!meta.zonesMulti,
+      multi: !!meta.zonesMulti, principal: !!meta.zonePrincipal,
       // Con selección múltiple, un valor antiguo (sin botón) seguía guardado
       // al marcar otros: PD + PDH/PDL. Al elegir de la lista, se sustituye.
       onChange: v => { data.zone = limpiar(meta.zonesMulti ? v : (v ? [v] : []), meta.zones); quitarAviso('zone'); },

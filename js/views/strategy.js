@@ -17,7 +17,7 @@ import {
   newPeriod, monthsOf, inPeriod, periodActive, clampPeriod, periodHtml, wirePeriod,
 } from '../components/period-filter.js';
 
-import { STRATEGIES as STRAT_META, modelLabel } from '../utils/strategy-config.js';
+import { STRATEGIES as STRAT_META, modelLabel, zonasEstadistica } from '../utils/strategy-config.js';
 
 let perfMode = 'sistema'; // 'sistema' | 'real'
 
@@ -346,13 +346,13 @@ function render(container, sheet) {
     }).join('');
   }
 
-  // Zones (cuenta por la PRIMARIA — la primera del array si hay varias)
-  const zs = statsByGroup(all, t => (Array.isArray(t.zone) ? (t.zone.length ? t.zone : ['–']) : (t.zone || '–'))).sort((a, b) => b.total - a.total);
+  // Zonas: con varias, cuenta solo la principal (la primera); ver zonasEstadistica.
+  const zs = statsByGroup(all, t => { const z = zonasEstadistica(t); return z.length ? z : ['–']; }).sort((a, b) => b.total - a.total);
   container.querySelector('#zonesTbody').innerHTML = zs.map(z => tableRow([
     z.key, z.total, coloredPct(z.wr, 50), coloredSignedPct(z.pnl), coloredSignedPct(z.pnlReal), coloredPF(z.pf),
   ])).join('') || '<tr><td colspan="6" class="empty">Sin datos</td></tr>';
 
-  // Entries (cuenta por la PRIMARIA — la primera del array si hay varias)
+  // Entradas: con varias, el trade cuenta en cada una.
   if (meta.entries) {
     const es = statsByGroup(all, t => (Array.isArray(t.entry) ? (t.entry.length ? t.entry : ['–']) : (t.entry || '–'))).sort((a, b) => b.total - a.total);
     container.querySelector('#entriesTbody').innerHTML = es.map(e => tableRow([

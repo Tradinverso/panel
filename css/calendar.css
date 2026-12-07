@@ -211,3 +211,32 @@
   .heatmap { grid-template-columns: 42px repeat(5, 1fr); gap: 2px; font-size: 9px; }
   .hm-cell { padding: 8px 2px; font-size: 10px; }
 }
+
+/* ── Calendario del backtesting (components/backtest-calendar.js) ──
+   Rejilla de 7 columnas (sin la de semana) dentro de una tarjeta. */
+.btcal { padding: 0; overflow: hidden; }
+.btcal-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.btcal-res { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+.btcal-res b { color: var(--text); }
+.btcal-res .pos { color: var(--green); }
+.btcal-res .neg { color: var(--red); }
+.btcal .cal-grid, .btcal .cal-dow-row { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.btcal .cal-cell { min-height: 74px; min-width: 0; overflow: hidden; }
+.btcal .cal-pnl { font-size: 18px; }
+.btcal .cal-legend { padding: 0 14px 12px; }
+.cal-cell.btcal-sin { background: repeating-linear-gradient(135deg, var(--card2), var(--card2) 6px, transparent 6px, transparent 12px); }
+.cal-cell.btcal-sin .cal-num { color: var(--text); }
+.btcal-sin-txt { font-size: 11px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.btcal-sin-dot { background: var(--card2); outline: 1px solid var(--border-strong); }
+.btcal-dia:empty { display: none; }
+.btcal-dia { border-top: 1px solid var(--border); padding: 12px 14px 14px; }
+.btcal-dia-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.btcal-dia-txt { color: var(--muted); font-size: 13px; }
+.btcal-dia-acc { display: flex; gap: 8px; flex-wrap: wrap; }
+.btcal-dia-tabla { margin-top: 10px; }
+@media (max-width: 640px) {
+  .btcal .cal-cell { min-height: 58px; padding: 6px; }
+  .btcal .cal-pnl { font-size: 14px; }
+  .btcal .cal-meta { display: none; }
+  .btcal .cal-dow { padding: 8px 2px; letter-spacing: 0; }
+}

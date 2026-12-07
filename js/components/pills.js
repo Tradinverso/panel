@@ -6,8 +6,10 @@
 //   onChange recibe el array actualizado. get() devuelve el array.
 // - rowStarts: valores que abren fila nueva dentro de una cuadrícula (variant
 //   'cols-N'). Permite filas de distinto largo, p. ej. 2 arriba y 3 abajo.
+// - principal (con multi): la primera marcada lleva la etiqueta «Principal».
+//   El orden del array es el de los clics; al quitarla, sube la siguiente.
 
-export function renderPills(container, { name, options, value, variant = '', onChange = () => {}, multi = false, rowStarts = [] }) {
+export function renderPills(container, { name, options, value, variant = '', onChange = () => {}, multi = false, rowStarts = [], principal = false }) {
   const cls = `pill-group${variant ? ' ' + variant : ''}`;
   container.className = cls;
   container.dataset.name = name;
@@ -22,8 +24,13 @@ export function renderPills(container, { name, options, value, variant = '', onC
   }
 
   function paintActive() {
+    const prin = multi && principal && cur.length > 1 ? cur[0] : null;
     [...container.querySelectorAll('.pill')].forEach(p => {
       p.classList.toggle('active', isActive(p.dataset.val));
+      const esPrin = prin !== null && p.dataset.val === prin;
+      p.classList.toggle('pill-principal', esPrin);
+      if (esPrin) p.title = 'Principal: es la que cuenta en las estadísticas';
+      else if (p.title.startsWith('Principal')) p.title = '';
     });
   }
 
@@ -34,6 +41,7 @@ export function renderPills(container, { name, options, value, variant = '', onC
     const newRow = rowStarts.includes(v) ? ' pill-newrow' : '';
     return `<button type="button" class="pill ${active}${newRow}" data-val="${escapeAttr(v)}">${escapeHtml(label)}</button>`;
   }).join('');
+  paintActive();
 
   container.addEventListener('click', e => {
     const pill = e.target.closest('.pill');

@@ -14,7 +14,7 @@ import {
 } from '../utils/calculations.js';
 import { fmtPct, fmtPctNoSign, fmtNum } from '../utils/number-format-es.js';
 import { MONTHS_ES_SHORT } from '../utils/date-helpers.js';
-import { STRATEGIES, modelLabel } from '../utils/strategy-config.js';
+import { STRATEGIES, modelLabel, zonasEstadistica } from '../utils/strategy-config.js';
 import { kpiCard, kpiCardComposite } from '../components/kpi-card.js';
 import { createEquity, createDonut, createBar, createHourBar, createDayBar, createLongShort } from '../components/charts.js';
 import { renderHeatmap } from '../components/heatmap.js';
@@ -22,6 +22,7 @@ import { renderTradeTable } from '../components/trade-table.js';
 import { backtestTabs } from '../components/backtest-tabs.js';
 import { openBacktestFormModal } from '../components/backtest-form-modal.js';
 import { openViewTradeModal } from '../components/trade-view-modal.js';
+import { calendarioBtHtml, pintarCalendarioBt } from '../components/backtest-calendar.js';
 import {
   newPeriod, monthsOf, inPeriod, periodActive, clampPeriod, periodHtml, wirePeriod,
 } from '../components/period-filter.js';
@@ -157,8 +158,10 @@ function render(container, sheet) {
         <div>${esNoTomados
           ? 'Aún no has registrado ningún trade <b>no tomado</b>.<br>Cuando una señal aparezca y no entres, dale a <b>+ Nuevo no tomado</b>:<br>eliges la estrategia dentro y queda aquí, sin ensuciar sus estadísticas.'
           : `Aún no hay backtests de ${meta.label}. Registra aquí tus operaciones backtesteadas<br>para validar la operativa con datos — sin mezclarlas con tu cuenta real.<br><br>¿Los tienes en tu plantilla de Sheets? <a href="#/bt-importar">Impórtalos de golpe →</a>`}</div>
-      </div>`;
+      </div>
+      ${esNoTomados ? '' : calendarioBtHtml()}`;
     wire(container, sheet);
+    if (!esNoTomados) pintarCalendario(container, sheet, []);
     return;
   }
 
@@ -212,6 +215,8 @@ function render(container, sheet) {
       ${kpiCard({ label: 'DD máximo', value: (dd > 0 ? '−' : '') + dd.toFixed(1) + '%', sub: 'sobre la curva acumulada', tone: 'red' })}
       ${kpiCardComposite({ label: 'Rachas máx', primary: `${tpStreak} TP`, secondary: `· ${slStreakMax} SL`, sub: 'máximos seguidos en todo el histórico', tone: 'purple' })}
     </div>
+
+    ${esNoTomados ? '' : calendarioBtHtml()}
 
     <div class="section-title">Rendimiento</div>
     <div class="grid-2-1">
@@ -304,7 +309,8 @@ function render(container, sheet) {
 
   // Tablas HTML (síncronas)
   paintGroupTable(container.querySelector('#btPairs'), statsByGroup(all, t => t.pair || '–'));
-  paintGroupTable(container.querySelector('#btZones'), statsByGroup(all, t => (Array.isArray(t.zone) ? (t.zone.length ? t.zone : ['–']) : (t.zone || '–'))));
+  // Zonas: con varias, cuenta solo la principal (la primera).
+  paintGroupTable(container.querySelector('#btZones'), statsByGroup(all, t => { const z = zonasEstadistica(t); return z.length ? z : ['–']; }));
   paintGroupTable(container.querySelector('#btEntries'), statsByGroup(all, t => (Array.isArray(t.entry) ? (t.entry.length ? t.entry : ['–']) : (t.entry || '–'))));
   paintGroupTable(container.querySelector('#btModels'),
     statsByGroup(all.filter(t => STRATEGIES[t.sheet]?.models), t => modelLabel(t.model)));
@@ -316,6 +322,8 @@ function render(container, sheet) {
     <td style="color:var(--red)">${d.sl} min</td>
     <td>${d.max} min</td><td>${d.min} min</td>
   </tr>`;
+
+  if (!esNoTomados) pintarCalendario(container, sheet, all);
 
   // Tabla de backtests: variante sin Sens./Plan/Cuentas/% real, con acciones
   // redirigidas al almacén de backtests (¡nunca al journal!).
@@ -350,6 +358,17 @@ function render(container, sheet) {
     createHourBar(container.querySelector('#btHour'), wrByHour(all));
     createDayBar(container.querySelector('#btDay'), wrByDay(all));
     renderHeatmap(container.querySelector('#btHeatmap'), all);
+  });
+}
+
+// Calendario de la estrategia (components/backtest-calendar.js), con las
+// mismas acciones que la tabla de abajo para los backtests del día abierto.
+function pintarCalendario(container, sheet, trades) {
+  pintarCalendarioBt(container.querySelector('#btCal'), sheet, trades, {
+    onView: t => openViewTradeModal(t, { variant: 'backtest', onEdit: bt => openBacktestFormModal(bt.sheet, bt, null) }),
+    onEdit: bt => openBacktestFormModal(bt.sheet, bt, null),
+    onDelete: id => state.removeBacktest(id),
+    onNuevo: fecha => openBacktestFormModal(sheet, null, null, null, { fecha }),
   });
 }
 
