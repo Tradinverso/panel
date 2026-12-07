@@ -690,7 +690,7 @@ function ayuda(body) {
     + card(`
       <div class="card-title">Novedades</div>
       <div class="card-sub">Lo que cambia en la app, lo más reciente arriba.</div>
-      ${htmlNovedades()}`);
+      ${htmlNovedades({ verEquipo: auth.veAlumnos() && !inViewAs() })}`);
 }
 
 function sobre(body) {

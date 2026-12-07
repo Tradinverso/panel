@@ -295,6 +295,15 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   cuenta como cero si no se hace. Se ve en la franja del Dashboard y como columna ordenable en
   Mis Alumnos; en los dos sitios abre el desglose (`js/components/disciplina-modal.js`). No guarda
   nada: se calcula al vuelo. Para la columna, `sync.listStudents` trae también las reflexiones.
+- **Mis Alumnos** (`js/views/admin.js`, solo admin y equipo): tabla ordenable pulsando la
+  cabecera (Alumno, Nivel, Trades, WR, P&L, Mes, Disciplina, Backtesting, Última actividad,
+  Alertas). Las métricas de cada alumno se calculan una vez (`metricasDe`, guardadas en `s._m`).
+  `sync.listStudents` trae también los **backtests** de cada alumno (una lectura más de Firestore
+  por alumno) para la columna Backtesting: número, WR y fecha del último. «Última actividad» es lo
+  más reciente entre el último trade y el último backtest; en naranja a partir de 14 días. Los
+  permisos (Equipo, Crea alumnos, Liquidez) están en el botón ⚙ de cada fila
+  (`openPermisosModal`, solo admin) y solo se guarda lo que cambia. El backup reutiliza esos
+  backtests si ya están cargados. Novedades con `equipo: true` solo las ven admin y equipo.
 - **Firmas que usamos** (al final de Cuentas): las prop firms y herramientas de la academia con su
   enlace de afiliado y su código, con filtro Futuros / CFDs. La lista está en `js/utils/firmas.js`
   (añadir, quitar o cambiar una es editar una entrada; el orden de la lista es el de la rejilla,
@@ -392,7 +401,7 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   «Ver calendario» que abre `#/calendario?cuenta=<id>`; desde el menú el calendario sale sin
   filtro. Punto de vuelta antes de este cambio: etiqueta de git `antes-filtro-cuentas`.
 - **Equipo** (`profile.equipo`, `auth.isEquipo()`): alumno que el admin marca en la columna
-  «Equipo» de Mis Alumnos. Ve Mis Alumnos y Stats grupales y puede abrir a cualquier alumno con
+  «Equipo» de los permisos (⚙) de Mis Alumnos. Ve Mis Alumnos y Stats grupales y puede abrir a cualquier alumno con
   «Ver dashboard» (dashboard, trades, backtesting, cuentas, diario, psicotrading), **en solo
   lectura**: no tiene backup, restaurar, crear, pausar ni eliminar alumnos, no cambia nivel,
   permisos ni Liquidez, y viendo a un alumno `state.soloLectura()` corta todas las escrituras
@@ -410,12 +419,12 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   para quien la tiene activa. Cualquier alumno puede activarla o desactivarla en Ajustes → Módulos.
   De serie viene desactivada, salvo que tenga algún trade de Liquidez en el journal o en
   backtesting (`tieneTradesLiquidez`); no depende de la fecha de alta. El campo opcional
-  `liquidez` del perfil manda sobre lo de serie. En Mis Alumnos solo están los trades del
-  journal: un alumno con Liquidez solo en backtesting sale ahí desmarcado. Desactivada, desaparece de pestañas,
+  `liquidez` del perfil manda sobre lo de serie. Mis Alumnos lo calcula con los trades y los
+  backtests de cada alumno, igual que su app. Desactivada, desaparece de pestañas,
   rutas, Nuevo trade y filtros (`sheetsVisibles()`), y las vistas de resultados leen
   `state.tradesVista` / `state.backtestsVista` (sin Liquidez). `state.trades` sigue completo: lo
   usan guardar, importar, exportar, el backup y las cuentas, cuyo saldo es dinero real.
-  En **Mis Alumnos** hay una columna Liquidez para activarla o desactivarla a cada alumno, y tanto
+  En **Mis Alumnos** se activa o desactiva a cada alumno en sus permisos (⚙), y tanto
   esa tabla como **Stats grupales** cuentan los trades de cada uno según su interruptor
   (`tradesSegunLiquidez`). Al importar trades de Liquidez con ella desactivada, se avisa de que
   quedan guardados pero no se ven.

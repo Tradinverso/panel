@@ -57,7 +57,8 @@ export async function generateBackup(onProgress = () => {}) {
       sync.loadPerfiles(s.uid).catch(() => []),
       sync.loadConfig(s.uid).catch(() => ({})),
       sync.loadTradingPlan(s.uid).catch(() => ({})),
-      sync.loadBacktests(s.uid).catch(() => []),
+      // También los backtests (para la columna Backtesting de Mis Alumnos).
+      Array.isArray(s.backtests) ? s.backtests : sync.loadBacktests(s.uid).catch(() => []),
     ]);
     result.push({
       uid: s.uid,

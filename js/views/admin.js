@@ -13,7 +13,7 @@ import { puntuacionDisciplina } from '../utils/disciplina.js';
 import { openDisciplinaModal } from '../components/disciplina-modal.js';
 import { todayLocal } from '../utils/timezone.js';
 import { avatarInner } from '../utils/avatar.js';
-import { liquidezActivaDe, tradesSegunLiquidez } from '../utils/liquidez.js';
+import { liquidezActivaDe } from '../utils/liquidez.js';
 import { resetGrupoCache } from './grupo.js';
 import { STRATEGIES, SHEETS } from '../utils/strategy-config.js';
 import { fmtPct, fmtPctNoSign } from '../utils/number-format-es.js';
@@ -27,16 +27,68 @@ import {
 let cache = null;
 let cacheUid = null;
 let searchQuery = '';
-let sortBy = 'nombre';       // 'nombre' | 'disc-asc' (peor primero) | 'disc-desc'
+// Orden de la tabla: columna y sentido (1 = ascendente). Al pulsar un título
+// se ordena por él; pulsar otra vez invierte el sentido.
+let orden = { key: 'nombre', dir: 1 };
 
-// Los trades de un alumno como él los ve: sin Liquidez si la tiene desactivada.
-const tradesDe = s => tradesSegunLiquidez(s.trades, s.profile);
+// ¿Tiene Liquidez activa? Con sus trades Y sus backtests, como la ve él.
+const liqDe = s => liquidezActivaDe(s.profile, s.trades, s.backtests);
+// Los trades y backtests de un alumno como él los ve: sin Liquidez si la tiene
+// desactivada. Los backtests NO TOMADOS no cuentan (como en su Backtesting).
+const tradesDe = s => liqDe(s) ? (s.trades || []) : (s.trades || []).filter(t => t.sheet !== 'LIQUIDEZ');
+const backtestsDe = s => (s.backtests || [])
+  .filter(b => b && b.not_taken !== true && (liqDe(s) || b.sheet !== 'LIQUIDEZ'));
 
 // La disciplina de cada alumno se calcula una vez por carga del listado.
 function disciplinaDe(s) {
   if (!s._disc) s._disc = puntuacionDisciplina(tradesDe(s), s.reflections || [], todayLocal(auth.timezone()));
   return s._disc;
 }
+
+// Milisegundos de una fecha guardada: número, 'AAAA-MM-DD' o Timestamp.
+function msDe(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v;
+  if (typeof v.toMillis === 'function') return v.toMillis();
+  const n = Date.parse(String(v).length === 10 ? v + 'T12:00:00' : v);
+  return isNaN(n) ? 0 : n;
+}
+
+// Las cifras de cada alumno, calculadas una vez por carga del listado (se
+// borran con `delete s._m` cuando cambia algo que las afecta, como Liquidez).
+function metricasDe(s) {
+  if (s._m) return s._m;
+  const tr = tradesDe(s);
+  const bts = backtestsDe(s);
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const mes = tr.filter(t => (t.date || '').startsWith(ym));
+  // Último trade: por la fecha del trade (importar trades viejos no cuenta como
+  // actividad). Último backtest: por cuándo lo apuntó, porque su fecha es la
+  // del gráfico histórico.
+  const ultTrade = tr.reduce((m, t) => Math.max(m, msDe(t.date)), 0);
+  const ultBt = bts.reduce((m, b) => Math.max(m, msDe(b.createdAt)), 0);
+  s._m = {
+    tr, counts: tradeCounts(tr), wr: winrate(tr), pnl: pnlPct(tr), pnlReal: pnlPctReal(tr),
+    mesN: mes.length, pnlMes: pnlPct(mes), streak: currentSlStreak(tr), alertas: countDangerAlerts(tr),
+    btN: bts.length, btWr: winrate(bts), btUlt: ultBt,
+    ult: Math.max(ultTrade, ultBt),
+  };
+  return s._m;
+}
+
+// «hoy», «ayer», «hace 5 días», «hace 3 sem.» o la fecha si es de hace más.
+function haceCuanto(ms) {
+  if (!ms) return { txt: '–', dias: Infinity };
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const d1 = new Date(ms); d1.setHours(0, 0, 0, 0);
+  const dias = Math.max(0, Math.round((d0 - d1) / 86400e3));
+  const txt = dias === 0 ? 'hoy' : dias === 1 ? 'ayer' : dias < 7 ? `hace ${dias} días`
+    : dias < 35 ? `hace ${Math.floor(dias / 7)} sem.`
+    : new Date(ms).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: dias > 300 ? '2-digit' : undefined });
+  return { txt, dias };
+}
+const fechaLarga = ms => ms ? new Date(ms).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : '';
 
 // Reset de cache cuando cambia el admin que usa la app (logout o cambio de cuenta).
 auth.on(() => {
@@ -180,17 +232,17 @@ function paintStudents(container, students) {
     const nb = (b.profile?.nombre || b.profile?.email || '').toLowerCase();
     return na.localeCompare(nb, 'es');
   });
-  // Por disciplina: los que no tienen puntuación van siempre al final.
-  if (sortBy !== 'nombre') {
-    const dir = sortBy === 'disc-asc' ? 1 : -1;
+  // Por otra columna: los que no tienen dato van siempre al final.
+  if (orden.key !== 'nombre') {
+    const val = VALOR_ORDEN[orden.key];
     sorted.sort((a, b) => {
-      const da = disciplinaDe(a).score, db = disciplinaDe(b).score;
-      if (da == null && db == null) return 0;
-      if (da == null) return 1;
-      if (db == null) return -1;
-      return (da - db) * dir;
+      const va = val(a), vb = val(b);
+      if (va == null && vb == null) return 0;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return (va - vb) * orden.dir;
     });
-  }
+  } else if (orden.dir === -1) sorted.reverse();
 
   // Filtra por búsqueda (nombre + email, case-insensitive)
   const q = searchQuery.trim().toLowerCase();
@@ -228,33 +280,40 @@ function paintStudents(container, students) {
     </div>
     ${filtered.length === 0
       ? `<div class="empty">Ningún alumno coincide con "${escapeHtml(searchQuery)}".</div>`
-      : `<table class="data-table">
+      : `<div class="al-scroll"><table class="data-table al-table">
           <thead><tr>
-            <th>Nombre</th>
-            <th>Email</th>
+            ${th('nombre', 'Alumno', 'Nombre y email. Las etiquetas dicen qué permisos tiene.')}
             <th>Nivel</th>
-            ${esAdmin() ? `<th title="Puede dar de alta alumnos y ver el listado, sin ver resultados">Crea alumnos</th>
-            <th title="Equipo de Tradinverso: ve Mis Alumnos, Stats grupales y los datos de todos los alumnos (dashboard, trades, backtesting, cuentas, diario), en solo lectura">Equipo</th>
-            <th title="Estrategia Liquidez activada para este alumno. De serie, solo si tiene trades de Liquidez. Desactivada, no la ve y sus trades de Liquidez no cuentan en sus resultados (no se borran).">Liquidez</th>` : ''}
-            <th>Trades</th>
-            <th>WR <span style="color:var(--muted);font-weight:400;">(global · estrategias)</span></th>
-            <th>P&L acum. <span style="color:var(--muted);font-weight:400;">(sist · real)</span></th>
-            <th>P&L mes</th>
-            <th><button type="button" class="th-sort${sortBy !== 'nombre' ? ' on' : ''}" id="sortDisc" title="Cómo ejecuta cada alumno, de 0 a 100: plan, sensación, riesgo, diario y resultado. Pulsa para ordenar.">Disciplina ${sortBy === 'disc-asc' ? '↑' : sortBy === 'disc-desc' ? '↓' : '↕'}</button></th>
-            <th>SL</th>
-            <th>Alertas</th>
+            ${th('trades', 'Trades', 'Trades del journal: total, TP y SL.')}
+            ${th('wr', 'WR', 'Winrate del journal. Pasa el ratón por la cifra para verlo por estrategia.')}
+            ${th('pnl', 'P&L', 'P&L acumulado: el del sistema en grande y el real debajo.')}
+            ${th('mes', 'Mes', 'P&L del mes en curso.')}
+            ${th('disc', 'Disciplina', 'Cómo ejecuta, de 0 a 100: plan, sensación, riesgo, diario y resultado. Pulsa la cifra de un alumno para ver el desglose.')}
+            ${th('bt', 'Backtesting', 'Backtests tomados: cuántos, su winrate y cuándo apuntó el último. Los no tomados no cuentan.')}
+            ${th('act', 'Última actividad', 'Su último trade (por la fecha del trade) o su último backtest (por cuándo lo apuntó). En naranja, si hace dos semanas o más.')}
+            <th title="Alertas críticas del diagnóstico y SL seguidos">Alertas</th>
             <th></th>
           </tr></thead>
           <tbody>
             ${filtered.map(s => row(s)).join('')}
           </tbody>
-        </table>`}
+        </table></div>`}
   `;
 
-  // Ordenar por disciplina: peor primero → mejor primero → por nombre.
-  content.querySelector('#sortDisc')?.addEventListener('click', () => {
-    sortBy = sortBy === 'nombre' ? 'disc-asc' : sortBy === 'disc-asc' ? 'disc-desc' : 'nombre';
-    paintStudents(container, students);
+  // Ordenar por una columna; otra vez, al revés.
+  content.querySelectorAll('[data-sort]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.sort;
+      orden = orden.key === key ? { key, dir: -orden.dir } : { key, dir: DIR_INICIAL[key] || 1 };
+      paintStudents(container, students);
+    });
+  });
+  // Permisos de cada alumno (crea alumnos, equipo, Liquidez): en un pop-up.
+  content.querySelectorAll('[data-permisos-uid]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const stu = students.find(s => s.uid === btn.dataset.permisosUid);
+      if (stu) openPermisosModal(stu, () => paintStudents(container, students));
+    });
   });
   // La puntuación abre su desglose.
   content.querySelectorAll('[data-disc-uid]').forEach(btn => {
@@ -337,68 +396,6 @@ function paintStudents(container, students) {
     });
   });
 
-  // Estrategia Liquidez de cada alumno: se guarda en su perfil y la tabla se
-  // recalcula, porque cambia qué trades cuentan.
-  content.querySelectorAll('[data-liq-uid]').forEach(chk => {
-    chk.addEventListener('change', async () => {
-      const stu = students.find(s => s.uid === chk.dataset.liqUid);
-      if (!stu) return;
-      const liquidez = chk.checked;
-      chk.disabled = true;
-      try {
-        await sync.updateProfile(stu.uid, { liquidez });
-        stu.profile = { ...stu.profile, liquidez };
-        delete stu._disc;
-        resetGrupoCache();   // Stats grupales también cambia
-        // Si es el alumno que se está viendo, su panel cambia también.
-        if (state.viewAsUid === stu.uid) state.viewAsProfile = stu.profile;
-        paintStudents(container, students);
-      } catch (err) {
-        console.error('No se pudo cambiar Liquidez:', err);
-        alert('No se pudo guardar: ' + (err.message || err));
-        chk.checked = !liquidez;
-        chk.disabled = false;
-      }
-    });
-  });
-
-  // Permiso de gestor de alumnos (crear alumnos + ver listado, sin resultados).
-  content.querySelectorAll('[data-gestor-uid]').forEach(chk => {
-    chk.addEventListener('change', async () => {
-      const stu = students.find(s => s.uid === chk.dataset.gestorUid);
-      if (!stu) return;
-      const gestor = chk.checked;
-      try {
-        await sync.updateProfile(stu.uid, { gestor });
-        stu.profile = { ...stu.profile, gestor };
-      } catch (err) {
-        console.error('No se pudo cambiar el permiso:', err);
-        alert('No se pudo guardar el permiso: ' + (err.message || err));
-        chk.checked = !gestor;
-      }
-    });
-  });
-
-  // Equipo: ve a todos los alumnos en solo lectura. Lo marca solo el admin
-  // (las reglas no dejan que nadie se lo ponga a sí mismo).
-  content.querySelectorAll('[data-equipo-uid]').forEach(chk => {
-    chk.addEventListener('change', async () => {
-      const stu = students.find(s => s.uid === chk.dataset.equipoUid);
-      if (!stu) return;
-      const equipo = chk.checked;
-      chk.disabled = true;
-      try {
-        await sync.updateProfile(stu.uid, { equipo });
-        stu.profile = { ...stu.profile, equipo };
-      } catch (err) {
-        console.error('No se pudo cambiar el permiso de equipo:', err);
-        alert('No se pudo guardar el permiso: ' + (err.message || err));
-        chk.checked = !equipo;
-      }
-      chk.disabled = false;
-    });
-  });
-
   // Eliminar alumno (soft delete: marca profile.blocked).
   content.querySelectorAll('[data-pause-uid]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -412,58 +409,54 @@ function escAttr(s) {
   return String(s == null ? '' : s).replace(/"/g, '&quot;');
 }
 
+// Valor por el que se ordena cada columna (null = sin dato, va al final).
+const VALOR_ORDEN = {
+  trades: s => metricasDe(s).counts.total,
+  wr: s => metricasDe(s).counts.total ? metricasDe(s).wr : null,
+  pnl: s => metricasDe(s).counts.total ? metricasDe(s).pnl : null,
+  mes: s => metricasDe(s).mesN ? metricasDe(s).pnlMes : null,
+  disc: s => disciplinaDe(s).score,
+  bt: s => metricasDe(s).btN || null,
+  act: s => metricasDe(s).ult || null,
+};
+// Al pulsar por primera vez: lo más útil arriba (lo peor de disciplina, los
+// más parados en actividad, lo más alto en el resto).
+const DIR_INICIAL = { disc: 1, act: 1, trades: -1, wr: -1, pnl: -1, mes: -1, bt: -1 };
+
+function th(key, label, title) {
+  const on = orden.key === key;
+  const flecha = on ? (orden.dir === 1 ? '↑' : '↓') : '';
+  return `<th><button type="button" class="th-sort${on ? ' on' : ''}" data-sort="${key}" title="${escAttr(title)} Pulsa para ordenar.">${label}${flecha ? ' ' + flecha : ''}</button></th>`;
+}
+
+const color = (v, bueno = 0) => v >= bueno ? 'var(--green)' : 'var(--red)';
+
 function row(s) {
-  const tr = tradesDe(s);
-  // Aquí solo están los trades del journal: un alumno con Liquidez solo en
-  // backtesting sale desmarcado, aunque él la vea activada.
-  const liq = liquidezActivaDe(s.profile, s.trades);
-  const counts = tradeCounts(tr);
-  const wr = winrate(tr);
-  const pnl = pnlPct(tr);
-  const pnlReal = pnlPctReal(tr);
-  const streak = currentSlStreak(tr);
-  // Alertas críticas del diagnóstico — s.trades ya está en memoria (listStudents),
-  // así que esto no añade ninguna lectura de Firestore.
-  const nAlerts = countDangerAlerts(tr);
+  const m = metricasDe(s);
   const disc = disciplinaDe(s);
+  const n = m.counts.total;
 
-  // WR por estrategia (solo las que tienen trades)
-  const stratBreakdown = SHEETS
+  // WR por estrategia (solo las que tienen trades): en el tooltip de la cifra.
+  const porEstrategia = SHEETS
     .map(sheet => {
-      const sub = tr.filter(t => t.sheet === sheet);
-      if (!sub.length) return null;
-      return { letter: STRATEGIES[sheet].corto, wr: winrate(sub) };
+      const sub = m.tr.filter(t => t.sheet === sheet);
+      return sub.length ? `${STRATEGIES[sheet].label} ${winrate(sub).toFixed(0)}% (${sub.length})` : null;
     })
-    .filter(Boolean);
-  const stratWrText = stratBreakdown.length
-    ? stratBreakdown.map(x => {
-        const c = x.wr >= 40 ? 'var(--green)' : 'var(--red)';
-        return `<span style="color:${c}">${x.letter} ${x.wr.toFixed(0)}</span>`;
-      }).join(' · ')
-    : '';
-
-  // P&L mes actual
-  const now = new Date();
-  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const monthTrades = tr.filter(t => (t.date || '').startsWith(ym));
-  const pnlMonth = pnlPct(monthTrades);
-  const pnlMonthColor = pnlMonth >= 0 ? 'var(--green)' : 'var(--red)';
-
-  // Colores: WR ≥40 verde, <40 rojo
-  const wrColor = wr >= 40 ? 'var(--green)' : 'var(--red)';
-  const pnlColor = pnl >= 0 ? 'var(--green)' : 'var(--red)';
-  const pnlRealColor = pnlReal >= 0 ? 'var(--green)' : 'var(--red)';
-  const slColor = streak >= 3 ? 'var(--red)' : streak >= 1 ? 'var(--orange)' : 'var(--muted)';
+    .filter(Boolean).join(' · ');
 
   const isViewing = state.viewAsUid === s.uid;
   const trClass = isViewing ? ' style="background:var(--orange-bg);outline:2px solid var(--orange);outline-offset:-2px;"' : '';
-  const nameCell = isViewing
-    ? `<strong>${escapeHtml(s.profile.nombre || '–')}</strong> <span style="color:var(--orange);font-family:var(--mono);font-size:10px;">${ic('pin')} viendo</span>`
-    : `<strong>${escapeHtml(s.profile.nombre || '–')}</strong>`;
+  // Etiquetas de permisos junto al nombre (se cambian con el botón ⚙).
+  const tags = [
+    s.profile?.equipo === true ? '<span class="al-tag" title="Ve los datos de todos los alumnos, en solo lectura">Equipo</span>' : '',
+    s.profile?.gestor === true ? '<span class="al-tag" title="Puede dar de alta alumnos">Crea alumnos</span>' : '',
+    liqDe(s) ? '<span class="al-tag" title="Tiene la estrategia Liquidez activada">Liquidez</span>' : '',
+    isViewing ? `<span class="al-tag al-tag-viendo">${ic('pin')} viendo</span>` : '',
+  ].join('');
 
   const level = s.profile?.level || '';
   const NIVELES = { principiante: 'Principiante', intermedio: 'Intermedio', avanzado: 'Avanzado' };
-  const levelSel = !esAdmin() ? `<span style="color:var(--muted);font-size:12px;">${NIVELES[level] || '—'}</span>` : `
+  const levelSel = !esAdmin() ? `<span class="al-s">${NIVELES[level] || '—'}</span>` : `
     <select class="admin-level-select" data-level-uid="${s.uid}">
       <option value=""              ${level === ''              ? 'selected' : ''}>— Sin asignar —</option>
       <option value="principiante"  ${level === 'principiante'  ? 'selected' : ''}>Principiante</option>
@@ -472,44 +465,123 @@ function row(s) {
     </select>
   `;
 
+  const bt = haceCuanto(m.btUlt);
+  const act = haceCuanto(m.ult);
+  const slColor = m.streak >= 3 ? 'var(--red)' : 'var(--orange)';
+  const nombre = s.profile.nombre || s.profile.email || '–';
+
   return `
     <tr${trClass}>
-      <td><span class="al-nombre"><span class="al-av">${avatarInner(s.profile, s.profile.nombre || s.profile.email)}</span><span>${nameCell}</span></span></td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">${escapeHtml(s.profile.email)}</td>
+      <td>
+        <div class="al-nombre">
+          <span class="al-av">${avatarInner(s.profile, nombre)}</span>
+          <div class="al-quien">
+            <div class="al-linea"><strong>${escapeHtml(s.profile.nombre || '–')}</strong>${tags}</div>
+            <div class="al-mail">${escapeHtml(s.profile.email || '')}</div>
+          </div>
+        </div>
+      </td>
       <td>${levelSel}</td>
-      ${esAdmin() ? `<td style="text-align:center;"><input type="checkbox" data-gestor-uid="${s.uid}" ${s.profile?.gestor === true ? 'checked' : ''} title="Puede dar de alta alumnos y ver el listado (sin ver resultados)"></td>
-      <td style="text-align:center;"><input type="checkbox" data-equipo-uid="${s.uid}" ${s.profile?.equipo === true ? 'checked' : ''} title="Equipo de Tradinverso: ve los datos de todos los alumnos, en solo lectura"></td>
-      <td style="text-align:center;"><input type="checkbox" data-liq-uid="${s.uid}" ${liq ? 'checked' : ''} title="${liq ? 'Usa la estrategia Liquidez: cuenta en sus resultados' : 'Liquidez desactivada: no la ve y no cuenta en sus resultados'}"></td>` : ''}
-      <td>${counts.total} <span style="color:var(--muted);font-size:10px;">(${counts.tp}T·${counts.sl}S)</span></td>
       <td>
-        <div style="color:${wrColor};font-weight:600;">${counts.total ? fmtPctNoSign(wr, 0) : '–'}</div>
-        ${stratWrText ? `<div style="font-family:var(--mono);font-size:10px;margin-top:2px;">${stratWrText}</div>` : ''}
+        <div class="al-n">${n || '–'}</div>
+        ${n ? `<div class="al-s">${m.counts.tp} TP · ${m.counts.sl} SL</div>` : ''}
       </td>
       <td>
-        <div style="color:${pnlColor};font-weight:600;">${counts.total ? fmtPct(pnl, 1) : '–'}</div>
-        ${counts.total ? `<div style="color:${pnlRealColor};font-family:var(--mono);font-size:10px;margin-top:2px;">real ${fmtPct(pnlReal, 1)}</div>` : ''}
+        <div class="al-n" style="color:${n ? color(m.wr, 40) : 'var(--dim)'};"${porEstrategia ? ` title="${escAttr(porEstrategia)}"` : ''}>${n ? fmtPctNoSign(m.wr, 0) : '–'}</div>
       </td>
-      <td style="color:${pnlMonthColor};font-weight:500;">${monthTrades.length ? fmtPct(pnlMonth, 1) : '–'}</td>
+      <td>
+        <div class="al-n" style="color:${n ? color(m.pnl) : 'var(--dim)'};">${n ? fmtPct(m.pnl, 1) : '–'}</div>
+        ${n ? `<div class="al-s">real <span style="color:${color(m.pnlReal)};">${fmtPct(m.pnlReal, 1)}</span></div>` : ''}
+      </td>
+      <td><div class="al-n" style="color:${m.mesN ? color(m.pnlMes) : 'var(--dim)'};">${m.mesN ? fmtPct(m.pnlMes, 1) : '–'}</div></td>
       <td>
         ${disc.score == null
           ? `<span style="color:var(--dim);" title="${disc.faltaMarcar ? 'Faltan trades con plan y sensación apuntados' : 'Hacen falta 10 trades'}">–</span>`
           : `<button type="button" class="disc-pill disc-${disc.nivel.id}" data-disc-uid="${s.uid}" title="${disc.nivel.label} · pulsa para ver el desglose">${disc.score}</button>`}
       </td>
-      <td style="color:${slColor};font-family:var(--mono);font-weight:500;">${streak > 0 ? streak + ' SL' : '–'}</td>
       <td>
-        ${nAlerts > 0
-          ? `<button class="alert-count-badge" data-diag-uid="${s.uid}" title="${nAlerts} alerta${nAlerts > 1 ? 's' : ''} crítica${nAlerts > 1 ? 's' : ''} — ver diagnóstico de ${escAttr(s.profile.nombre || s.profile.email)}">${ic('aviso')} ${nAlerts}</button>`
-          : `<span style="color:var(--dim);">–</span>`}
+        ${m.btN
+          ? `<div class="al-n">${m.btN} <span class="al-wr" style="color:${color(m.btWr, 40)};">WR ${fmtPctNoSign(m.btWr, 0)}</span></div>
+             <div class="al-s" title="Último backtest apuntado: ${escAttr(fechaLarga(m.btUlt))}">último ${bt.txt}</div>`
+          : '<span style="color:var(--dim);">–</span>'}
+      </td>
+      <td><span class="al-act${act.dias >= 14 ? ' al-viejo' : ''}" title="${escAttr(fechaLarga(m.ult))}">${act.txt}</span></td>
+      <td>
+        <div class="al-alertas">
+          ${m.alertas > 0
+            ? `<button class="alert-count-badge" data-diag-uid="${s.uid}" title="${m.alertas} alerta${m.alertas > 1 ? 's' : ''} crítica${m.alertas > 1 ? 's' : ''} — ver diagnóstico de ${escAttr(nombre)}">${ic('aviso')} ${m.alertas}</button>`
+            : ''}
+          ${m.streak > 0 ? `<span class="al-sl" style="color:${slColor};border-color:${slColor};" title="${m.streak} SL seguidos ahora mismo">${m.streak} SL</span>` : ''}
+          ${!m.alertas && !m.streak ? '<span style="color:var(--dim);">–</span>' : ''}
+        </div>
       </td>
       <td style="text-align:right;white-space:nowrap;">
         ${isViewing
           ? '<span class="badge st-activa">' + ic('ojo') + ' viendo ahora</span>'
           : `<button class="btn primary" data-view-uid="${s.uid}" style="padding:6px 12px;font-size:11px;">Ver dashboard →</button>`
         }
-        ${esAdmin() ? `<button class="btn" data-pause-uid="${s.uid}" title="Pausar acceso (no borra nada; se reactiva en Pausados)" style="padding:6px 9px;font-size:13px;margin-left:6px;color:var(--orange);">${ic('pausa')}</button>` : ''}
+        ${esAdmin() ? `<button class="btn al-icono" data-permisos-uid="${s.uid}" title="Permisos: crea alumnos, equipo y Liquidez">${ic('ajustes')}</button>
+        <button class="btn al-icono" data-pause-uid="${s.uid}" title="Pausar acceso (no borra nada; se reactiva en Pausados)" style="color:var(--orange);">${ic('pausa')}</button>` : ''}
       </td>
     </tr>
   `;
+}
+
+// ── Permisos de un alumno ───────────────────────────────────────────────────
+// Antes eran tres casillas en cada fila; se cambian poco y llenaban la tabla.
+// Solo se guarda lo que cambia: así Liquidez sigue «de serie» (según sus
+// trades) si no se toca.
+function openPermisosModal(stu, repintar) {
+  const liq = liqDe(stu);
+  const nombre = stu.profile?.nombre || stu.profile?.email || '';
+  const opcion = (id, label, desc, on) => `
+    <label class="al-perm">
+      <input type="checkbox" id="${id}" ${on ? 'checked' : ''}>
+      <span><b>${label}</b><small>${desc}</small></span>
+    </label>`;
+  openModal({
+    title: 'Permisos · ' + escapeHtml(nombre),
+    body: `
+      <div class="al-perms">
+        ${opcion('permGestor', 'Crea alumnos', 'Puede dar de alta alumnos y ver el listado, sin ver sus resultados.', stu.profile?.gestor === true)}
+        ${opcion('permEquipo', 'Equipo', 'Ve Mis Alumnos, Stats grupales y los datos de todos los alumnos (dashboard, trades, backtesting, cuentas, diario), en solo lectura.', stu.profile?.equipo === true)}
+        ${opcion('permLiq', 'Estrategia Liquidez', 'De serie, solo si tiene trades de Liquidez. Desactivada, no la ve y sus trades de Liquidez no cuentan en sus resultados (no se borran).', liq)}
+        <div id="permErr" class="auth-error" style="display:none;"></div>
+      </div>`,
+    actions: [
+      { label: 'Cancelar', onClick: close => close() },
+      {
+        label: 'Guardar',
+        variant: 'primary',
+        onClick: async close => {
+          const root = document.getElementById('modal-root');
+          const v = id => root.querySelector('#' + id).checked;
+          const patch = {};
+          if (v('permGestor') !== (stu.profile?.gestor === true)) patch.gestor = v('permGestor');
+          if (v('permEquipo') !== (stu.profile?.equipo === true)) patch.equipo = v('permEquipo');
+          if (v('permLiq') !== liq) patch.liquidez = v('permLiq');
+          if (!Object.keys(patch).length) { close(); return; }
+          try {
+            await sync.updateProfile(stu.uid, patch);
+            stu.profile = { ...stu.profile, ...patch };
+            if ('liquidez' in patch) {
+              // Cambia qué trades cuentan: se recalcula todo lo del alumno.
+              delete stu._disc; delete stu._m;
+              resetGrupoCache();
+              if (state.viewAsUid === stu.uid) state.viewAsProfile = stu.profile;
+            }
+            close();
+            repintar();
+          } catch (err) {
+            console.error('No se pudieron guardar los permisos:', err);
+            const e = root.querySelector('#permErr');
+            e.textContent = '⚠ No se pudo guardar: ' + (err.message || err);
+            e.style.display = 'flex';
+          }
+        },
+      },
+    ],
+  });
 }
 
 // También lo usa la vista del gestor de alumnos (alumnos.js).

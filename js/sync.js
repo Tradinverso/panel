@@ -228,7 +228,7 @@ export const sync = {
   // ── Backtests ──────────────────────────────────────────────
   // Colección SEPARADA de `trades` a propósito: los backtests no deben
   // contaminar dashboard, diagnóstico, calendario, rotación ni stats grupales
-  // (listStudents solo lee `trades`, así que la separación es a prueba de balas).
+  // (listStudents los lee aparte, en `backtests`, nunca dentro de `trades`).
   async loadBacktests(uid) {
     const snap = await getDocs(collection(db, 'users', uid, 'backtests'));
     return snap.docs.map(d => d.data());
@@ -371,14 +371,18 @@ export const sync = {
         if (profile.role !== 'student') continue;
         if (profile.blocked === true && !includePaused) continue;
         // Las reflexiones (diario del día) hacen falta para la puntuación de
-        // disciplina. Si fallan, el alumno sale igual, sin esa parte.
-        const [tradesSnap, reflections] = await Promise.all([
+        // disciplina, y los backtests para la columna Backtesting de Mis Alumnos
+        // (David, 7-dic-2026). Si fallan, el alumno sale igual, sin esa parte.
+        // Los backtests van en su propia lista: nunca se mezclan con `trades`.
+        const [tradesSnap, reflections, backtests] = await Promise.all([
           getDocs(collection(db, 'users', userDoc.id, 'trades')),
           getDocs(collection(db, 'users', userDoc.id, 'reflections'))
             .then(snap => snap.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => []),
+          getDocs(collection(db, 'users', userDoc.id, 'backtests'))
+            .then(snap => snap.docs.map(d => d.data())).catch(() => []),
         ]);
         const trades = tradesSnap.docs.map(d => d.data());
-        result.push({ uid: userDoc.id, profile, trades, reflections });
+        result.push({ uid: userDoc.id, profile, trades, reflections, backtests });
       } catch (e) {
         console.warn('Saltando usuario por reglas o error:', userDoc.id, e.message);
       }

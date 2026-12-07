@@ -220,6 +220,26 @@ export const AYUDA_PAGINAS = {
       { t: 'Si no la usas', p: 'Puedes ocultar la pestaña en Ajustes → Módulos → Contabilidad. No se borra nada.' },
     ],
   },
+
+  // Solo la ven el admin y el equipo (la página no existe para los alumnos).
+  alumnos: {
+    titulo: 'Mis Alumnos',
+    intro: 'Todos los alumnos en una tabla: cómo operan, si hacen backtesting y cuándo fue la última vez que hicieron algo. Pulsa el título de una columna para ordenar por ella; otra vez, al revés.',
+    bloques: [
+      { t: 'Las columnas', lista: [
+        '<b>Alumno</b>: nombre y email. Las etiquetas dicen si es del <b>Equipo</b>, si <b>Crea alumnos</b> o si tiene la <b>Liquidez</b> activa.',
+        '<b>Trades</b> y <b>WR</b>: los del journal, sin los no tomados. Pasa el ratón por el WR para verlo por estrategia.',
+        '<b>P&L</b>: el resultado en %. Debajo, el <b>real</b>, con el riesgo que puso en cada trade.',
+        '<b>Mes</b>: el resultado de este mes.',
+        '<b>Disciplina</b>: su puntuación de 0 a 100. Pulsa para ver el desglose.',
+        '<b>Backtesting</b>: cuántos trades de backtesting tiene, su WR y cuándo hizo el último.',
+        '<b>Última actividad</b>: su último trade, del journal o de backtesting. En naranja si lleva dos semanas o más sin nada.',
+        '<b>Alertas</b>: avisos de su diagnóstico y la racha de SL seguidos, si la tiene.',
+      ] },
+      { t: 'Ver a un alumno', p: 'Con <b>Ver dashboard</b> entras en su app tal como la ve él. El equipo la ve en solo lectura.' },
+      { t: 'Permisos (solo admin)', p: 'El botón del engranaje abre los permisos del alumno: <b>Equipo</b>, <b>Crea alumnos</b> y <b>Liquidez</b>. Solo se guarda lo que cambies.' },
+    ],
+  },
 };
 
 // Qué página de ayuda corresponde a cada ruta (las pestañas comparten ayuda).
@@ -234,6 +254,7 @@ const RUTAS = [
   ['plan', ['#/plan']],
   ['cuentas', ['#/cuentas', '#/cuenta', '#/riesgo']],
   ['contabilidad', ['#/contabilidad']],
+  ['alumnos', ['#/admin']],
 ];
 export function ayudaDeRuta(hash) {
   const ruta = String(hash || '').split('?')[0];
@@ -264,7 +285,13 @@ export const QUE_HA_CAMBIADO = [
 
 // ── Novedades: la más reciente arriba ───────────────────────────────────────
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
+// `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-07', equipo: true, titulo: 'Mis Alumnos, más claro', puntos: [
+    'Columnas nuevas y ordenables: Trades, WR, P&L, Mes, Disciplina, <b>Backtesting</b>, <b>Última actividad</b> y Alertas.',
+    'Del backtesting de cada alumno ves cuántos trades tiene, su WR y cuándo hizo el último.',
+    'Los permisos (Equipo, Crea alumnos y Liquidez) pasan al botón del engranaje de cada fila.',
+  ] },
   { fecha: '2026-12-05', titulo: 'Firmas: nuevo orden', puntos: [
     '<b>The Trading Pit</b> y <b>My Funded Futures</b> pasan arriba, junto a Earn2Trade. Todas caben en tres filas.',
     'Alpha Futures sale de las <b>Firmas que usamos en Tradinverso</b>.',
@@ -349,8 +376,9 @@ export function fechaLarga(iso) {
 export function htmlPrimerosPasos() {
   return `<ol class="ay-pasos">${PRIMEROS_PASOS.map(x => `<li><b>${x.t}</b><p>${x.p}</p></li>`).join('')}</ol>`;
 }
-export function htmlNovedades() {
-  return NOVEDADES.map(n => `<div class="ay-nov">
+// verEquipo: enseñar también las novedades marcadas `equipo` (admin y equipo).
+export function htmlNovedades({ verEquipo = false } = {}) {
+  return NOVEDADES.filter(n => verEquipo || !n.equipo).map(n => `<div class="ay-nov">
     <div class="ay-nov-fecha">${fechaLarga(n.fecha)}</div>
     <div class="ay-nov-tit">${n.titulo}</div>
     <ul>${n.puntos.map(p => `<li>${p}</li>`).join('')}</ul>
