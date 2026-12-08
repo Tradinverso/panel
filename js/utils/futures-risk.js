@@ -62,17 +62,24 @@ export function sanitizeGestion(g) {
   const refs = (Array.isArray(g.refs) ? g.refs : [])
     .map(r => ({ rr: num(r && r.rr), usd: num(r && r.usd) }))
     .filter(r => r.rr && r.usd);
-  return {
+  const out = {
     id: String(g.id), custom: true,
     fase: g.fase === 'fondeada' ? 'fondeada' : 'challenge',
     nombre: String(g.nombre).trim().slice(0, 40),
     min, max: Math.max(min, max),
     pct: `${fmtPct(min)}${max && max !== min ? '–' + fmtPct(max) : ''} %`,
-    objetivo: num(g.objetivo) || undefined,
-    consistencia: g.consistencia ? String(g.consistencia).trim().slice(0, 30) : undefined,
-    nota: g.nota ? String(g.nota).trim().slice(0, 120) : undefined,
     refs,
   };
+  // Los opcionales solo si tienen valor: Firestore RECHAZA un campo
+  // `undefined`, y entonces no se guardaba la gestión entera (se perdía al
+  // recargar) cuando se dejaban vacíos el objetivo, la consistencia o la nota.
+  const objetivo = num(g.objetivo);
+  const consistencia = g.consistencia ? String(g.consistencia).trim().slice(0, 30) : '';
+  const nota = g.nota ? String(g.nota).trim().slice(0, 120) : '';
+  if (objetivo) out.objetivo = objetivo;
+  if (consistencia) out.consistencia = consistencia;
+  if (nota) out.nota = nota;
+  return out;
 }
 
 // % sobre 50.000 con coma decimal: 750 → "1,5"

@@ -419,7 +419,7 @@ function abrirGestionModal(g, faseNueva) {
         const nueva = sanitizeGestion({
           id: g ? g.id : 'cu-' + Date.now().toString(36),
           nombre: v('gNombre'), fase: v('gFase'), min, max, refs,
-          objetivo: parseFloat(v('gObj')) || undefined, consistencia: v('gCons'), nota: v('gNota'),
+          objetivo: parseFloat(v('gObj')) || null, consistencia: v('gCons'), nota: v('gNota'),
         });
         state.setConfig({ futGestionesCustom: [...custom().filter(x => x.id !== nueva.id), nueva] });
         close();

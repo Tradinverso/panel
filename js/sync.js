@@ -9,6 +9,20 @@ import {
 
 const FIRESTORE_BATCH_LIMIT = 500;
 
+// Firestore RECHAZA la escritura entera si algún campo vale `undefined` (pasó
+// con las gestiones personalizadas sin objetivo ni nota: no se guardaban). Se
+// quitan antes de guardar; solo en objetos planos y listas, para no tocar los
+// valores especiales de Firestore (serverTimestamp, deleteField…).
+function sinUndefined(v) {
+  if (Array.isArray(v)) return v.filter(x => x !== undefined).map(sinUndefined);
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = sinUndefined(x);
+    return out;
+  }
+  return v;
+}
+
 export const sync = {
   // ── Profile ────────────────────────────────────────────────
   async loadProfile(user) {
@@ -162,7 +176,7 @@ export const sync = {
   },
 
   async saveConfig(uid, patch) {
-    await setDoc(doc(db, 'users', uid, 'config', 'data'), patch, { merge: true });
+    await setDoc(doc(db, 'users', uid, 'config', 'data'), sinUndefined(patch), { merge: true });
   },
 
   // ── Plan de trading (doc único por usuario) ────────────────

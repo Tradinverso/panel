@@ -294,6 +294,9 @@ export const QUE_HA_CAMBIADO = [
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
 // `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-08', titulo: 'Arreglo: gestiones de futuros', puntos: [
+    'Una <b>gestión personalizada</b> (Cuentas → Riesgo Futuros → Gestiones) sin objetivo, consistencia o nota no se guardaba y desaparecía al recargar. Ya se guarda bien. Si creaste alguna y se perdió, vuelve a crearla.',
+  ] },
   { fecha: '2026-12-07', titulo: 'Varias zonas y calendario de backtesting', puntos: [
     'En Zonas, NQ Londres y NQ Nueva York puedes marcar <b>varias zonas</b> en un trade, en el journal y en backtesting. <b>La primera es la principal</b> y es la que cuenta en las estadísticas.',
     'Cada estrategia de Backtesting tiene su <b>calendario</b>: los días que has backtesteado y su resultado.',
