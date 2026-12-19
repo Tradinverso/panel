@@ -28,6 +28,7 @@
 
 import { state } from '../state.js';
 import { riesgoSugerido, gestionEfectiva, usdEs } from '../utils/futures-risk.js';
+import { fmtUsd } from '../utils/account-stats.js';
 
 export function renderCuentaAssign(container, initial = [], onChange = () => {}, opts = {}) {
   function currentPnlPct() {
@@ -147,6 +148,7 @@ export function renderCuentaAssign(container, initial = [], onChange = () => {},
           </div>`;
         }).join('')}
       </div>
+      ${assigned.length > 1 ? '<div class="ca-total" data-total></div>' : ''}
       ${disponibles.length > 0 ? `
         <div class="ca-add" style="display:flex;gap:8px;flex-wrap:wrap;">
           <select class="select" id="ca-select">
@@ -177,9 +179,14 @@ export function renderCuentaAssign(container, initial = [], onChange = () => {},
     container.querySelectorAll('[data-usd]').forEach(inp => {
       inp.addEventListener('input', () => {
         const i = parseInt(inp.dataset.usd, 10);
-        const usd = parseFloat(inp.value);
+        // Campo vacío = 0 $. Antes se ignoraba y se guardaba la última cifra
+        // que quedaba al borrar (de 450 a 4) aunque el campo se viera vacío.
+        // `badInput`: algo a medio escribir ("-"); se espera a la siguiente tecla.
+        if (inp.validity && inp.validity.badInput) return;
+        const usd = inp.value.trim() === '' ? 0 : parseFloat(inp.value);
         if (isNaN(usd)) return;
         assigned[i].usdPnl = +usd.toFixed(2);
+        paintTotal();
         if (assigned[i].auto) {
           // Escrito a mano: ya no se recalcula solo (sin repintar: perdería el foco)
           assigned[i].auto = false;
@@ -192,6 +199,7 @@ export function renderCuentaAssign(container, initial = [], onChange = () => {},
       });
     });
     wireAuto();
+    paintTotal();
 
     const sel = container.querySelector('#ca-select');
     if (sel) {
@@ -220,6 +228,15 @@ export function renderCuentaAssign(container, initial = [], onChange = () => {},
         paint();
       });
     }
+  }
+
+  // Total en $ de todas las cuentas del trade (solo con dos o más).
+  function paintTotal() {
+    const el = container.querySelector('[data-total]');
+    if (!el) return;
+    const total = Math.round(assigned.reduce((s, a) => s + (isFinite(a.usdPnl) ? a.usdPnl : 0), 0) * 100) / 100;
+    const color = total > 0 ? 'var(--green)' : total < 0 ? 'var(--red)' : 'var(--muted)';
+    el.innerHTML = `Total en ${assigned.length} cuentas <b style="color:${color};">${fmtUsd(total, true)}</b>`;
   }
 
   // "recalcular": vuelve a calcular el $ de esa cuenta y a seguir los cambios.
@@ -264,6 +281,7 @@ export function renderCuentaAssign(container, initial = [], onChange = () => {},
       }
     });
     wireAuto();
+    paintTotal();
     if (cambio) onChange(currentArray());
   }
 

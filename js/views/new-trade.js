@@ -264,6 +264,12 @@ function renderForm(wrap, side, sheet, data, onSaved) {
     sumBody.innerHTML = `
       <div class="nt-sum-pnl pnl-value" style="color:${color}">${hasPnl ? fmtPct(pnl) : '—'}</div>
       <div class="nt-sum-sub">${hasPnl ? `${res} · P&L real <span class="pnl-value">${fmtPct(pnl * riskOk)}</span> con riesgo ${riskOk}%` : 'Elige el resultado o escribe el % P&L'}</div>
+      ${accs.length ? (() => {
+        // Lo que entra en dinero: la suma de las cuentas asignadas.
+        const tot = accs.reduce((s, a) => s + (isFinite(a.usdPnl) ? a.usdPnl : 0), 0);
+        const c = tot > 0 ? 'var(--green)' : tot < 0 ? 'var(--red)' : 'var(--muted)';
+        return `<div class="nt-sum-sub">En ${accs.length === 1 ? 'la cuenta' : `tus ${accs.length} cuentas`}: <b class="pnl-value" style="color:${c};">${fmtUsd(tot, true)}</b></div>`;
+      })() : ''}
       <div class="nt-kvs">
         ${kv('Estrategia', meta.label)}
         ${kv('Activo', esc(data.pair))}
@@ -517,6 +523,11 @@ function confirmBody(t) {
       if (!c) return `${a.accountId.substring(0, 6)}… (no encontrada) · ${usdStr}`;
       return `${esc(c.empresa)} ${capShort(c.capital)}${c.numero ? ' #' + esc(c.numero) : ''} · ${usdStr}`;
     });
+    if (t.accounts.length > 1) {
+      const tot = t.accounts.reduce((s, a) => s + (typeof a.usdPnl === 'number' ? a.usdPnl : 0), 0);
+      const c = tot > 0 ? 'var(--green)' : tot < 0 ? 'var(--red)' : 'var(--muted)';
+      lines.push(`Total · <strong style="color:${c};">${fmtUsd(tot, true)}</strong>`);
+    }
     cuentasLine = `<dt>Cuentas</dt><dd>${lines.join('<br>')}</dd>`;
   }
   return `

@@ -111,6 +111,8 @@
   padding: 4px 8px; border-radius: 5px; font-size: 14px;
 }
 .ca-x:hover { color: var(--red); background: var(--hover); }
+.ca-total { display: flex; justify-content: flex-end; gap: 8px; align-items: baseline; margin: 2px 34px 8px 0; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.ca-total b { font-size: 13px; }
 .ca-add { margin-top: 8px; }
 .ca-add .select { width: 100%; }
 

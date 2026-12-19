@@ -421,6 +421,10 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   (`ESCRITURAS` al final de `js/state.js`) con un aviso. Hace falta un cambio en las reglas de
   Firestore de cada proyecto: función `isEquipo()`, lectura de `users/{uid}/**` para el equipo y
   que el dueño no pueda tocar `equipo` en su perfil (igual que `gestor`).
+  **El admin es privado** (David, 10-dic-2026): en las reglas, la función `noEsAdmin(uid)` hace
+  que el equipo y los gestores no lean nada de una cuenta con `role: 'admin'`, ni el perfil ni
+  ninguna subcolección. Solo el stub `users/{uid}` (uid y email), que el listado necesita. La
+  app no cambia: `listStudents` ya salta los perfiles que no puede leer.
 - **Estrategias** (`js/utils/strategy-config.js`): la lista y el orden salen de `SHEETS`
   (Zonas, NQ Londres, NQ Nueva York, Liquidez) y cada una lleva su etiqueta, color, rutas y texto
   corto en `STRATEGIES`; las vistas ya no las nombran a mano. **NQ Londres** (`NQ_LONDRES`) es una

@@ -78,7 +78,8 @@ export const AYUDA_PAGINAS = {
       { t: 'Motivo de salida', p: 'Se marca solo según el resultado (TP, SL o Break even). Cámbialo si cerraste a mano: por miedo, por una noticia o por tiempo. Así sabrás cuánto te cuestan los cierres a mano.' },
       { t: '¿Entrada tras una pérdida?', p: 'Opcional. Marcarlo ayuda a detectar los trades de venganza, que suelen salir peor que el resto.' },
       { t: 'Cuentas y Resultado en $', lista: [
-        'Si asignas el trade a una cuenta o a un grupo de copiado, el resultado en dólares sale de ahí.',
+        'Si asignas el trade a una cuenta o a un grupo de copiado, el resultado en dólares sale de ahí. Con dos o más cuentas ves debajo el <b>total</b>, y el resumen de la derecha te dice cuánto entra en dinero.',
+        'Si borras el importe de una cuenta y lo dejas vacío, cuenta como 0 $.',
         'Si no llevas esa cuenta en la app, puedes escribir el <b>Resultado en $</b> a mano. Es opcional y solo aparece cuando el trade no tiene cuentas.',
         'Sirve para ver el Calendario en dólares.',
       ] },
@@ -294,6 +295,12 @@ export const QUE_HA_CAMBIADO = [
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
 // `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-19', titulo: 'Más zonas horarias y total de las cuentas', puntos: [
+    'Nuevas zonas horarias en Ajustes → Perfil, entre ellas las de <b>UTC-7</b>: México (Sonora y Sinaloa) y EE. UU. (Denver y Arizona). También Cancún, Tijuana, Los Ángeles, Toronto, Vancouver, Brasil, El Salvador, Honduras, Nicaragua y Puerto Rico.',
+    'Al asignar un trade a varias cuentas ves el <b>total en dólares</b> debajo de las cuentas, en el resumen y en la confirmación.',
+    'Arreglo: si vaciabas el importe de una cuenta se guardaba la última cifra que quedaba. Ahora un campo vacío cuenta como 0 $.',
+    'Los importes con céntimos salen siempre con dos decimales ($24,660.50 y no $24,660.5).',
+  ] },
   { fecha: '2026-12-08', titulo: 'Arreglo: gestiones de futuros', puntos: [
     'Una <b>gestión personalizada</b> (Cuentas → Riesgo Futuros → Gestiones) sin objetivo, consistencia o nota no se guardaba y desaparecía al recargar. Ya se guarda bien. Si creaste alguna y se perdió, vuelve a crearla.',
   ] },

@@ -660,9 +660,11 @@ export function monthlyPnlUsd(account, allTrades) {
 
 export function fmtUsd(v, withSign = false) {
   if (v == null || isNaN(v)) return '$0';
-  const abs = Math.abs(v);
+  // Redondeo a céntimos: sumas como 0.1 + 0.2 no deben dejar restos.
+  const abs = Math.round(Math.abs(v) * 100) / 100;
+  // Con céntimos, siempre dos cifras: "$24,660.50", nunca "$24,660.5".
   const fmt = abs.toLocaleString('en-US', {
-    minimumFractionDigits: abs < 100 ? 2 : 0,
+    minimumFractionDigits: abs < 100 || abs % 1 ? 2 : 0,
     maximumFractionDigits: 2,
   });
   const sign = withSign && v >= 0 ? '+' : (v < 0 ? '-' : '');
