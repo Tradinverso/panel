@@ -209,6 +209,7 @@ export const AYUDA_PAGINAS = {
         'Al final de la página, filtrables por Futuros o CFDs.',
         '<b>Earn2Trade</b> es la empresa colaboradora oficial: la que recomendamos para escalar.',
         'Cada firma lleva su código con botón Copiar y el enlace a su web. Si no tiene código, entra desde el enlace.',
+        '<b>Alpha Futures</b> va con su enlace de registro y su código: entra por el enlace y pon el código al pagar.',
         '<b>FTMO</b> tiene un enlace para CFDs y otro para Futuros: entra por el del mercado en el que vas a operar. Su código solo se pide al pagar en Futuros.',
       ] },
       { t: 'Si no llevas tus cuentas en la app', p: 'En Ajustes → Módulos puedes desactivar el <b>Seguimiento de trades en cuentas</b>. Las cuentas se quedan para la Contabilidad, sin equity. No se borra nada.' },
@@ -295,6 +296,10 @@ export const QUE_HA_CAMBIADO = [
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
 // `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-19', titulo: 'Firmas: vuelve Alpha Futures', puntos: [
+    '<b>Alpha Futures</b> vuelve a las <b>Firmas que usamos en Tradinverso</b> (Cuentas), con su enlace y su código.',
+    'Topstep sale de la lista. Las firmas siguen cabiendo en tres filas.',
+  ] },
   { fecha: '2026-12-19', titulo: 'Más zonas horarias y total de las cuentas', puntos: [
     'Nuevas zonas horarias en Ajustes → Perfil, entre ellas las de <b>UTC-7</b>: México (Sonora y Sinaloa) y EE. UU. (Denver y Arizona). También Cancún, Tijuana, Los Ángeles, Toronto, Vancouver, Brasil, El Salvador, Honduras, Nicaragua y Puerto Rico.',
     'Al asignar un trade a varias cuentas ves el <b>total en dólares</b> debajo de las cuentas, en el resumen y en la confirmación.',
