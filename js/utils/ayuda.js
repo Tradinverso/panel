@@ -207,7 +207,7 @@ export const AYUDA_PAGINAS = {
       { t: 'Retiros', p: 'Al registrar un retiro, la app te pide el saldo con el que queda la cuenta. Así el equity cuadra con lo que ves en tu prop firm.' },
       { t: 'Firmas que usamos en Tradinverso', lista: [
         'Al final de la página, filtrables por Futuros o CFDs.',
-        '<b>Earn2Trade</b> es la empresa colaboradora oficial: la que recomendamos para escalar.',
+        '<b>Earn2Trade</b> es la empresa colaboradora oficial: la que recomendamos para escalar. Entra por su enlace y pon el código <b>DAVIDROSELLFX</b> al pagar.',
         'Cada firma lleva su código con botón Copiar y el enlace a su web. Si no tiene código, entra desde el enlace.',
         '<b>Alpha Futures</b> va con su enlace de registro y su código: entra por el enlace y pon el código al pagar.',
         '<b>FTMO</b> tiene un enlace para CFDs y otro para Futuros: entra por el del mercado en el que vas a operar. Su código solo se pide al pagar en Futuros.',
@@ -296,6 +296,9 @@ export const QUE_HA_CAMBIADO = [
 // Cada cambio de la app añade aquí su línea, en el mismo commit.
 // `equipo: true` = solo la ven el admin y el equipo (cambios de Mis Alumnos…).
 export const NOVEDADES = [
+  { fecha: '2026-12-22', titulo: 'Código de Earn2Trade', puntos: [
+    'La tarjeta de <b>Earn2Trade</b> (Cuentas → Firmas que usamos) lleva ahora el código <b>DAVIDROSELLFX</b>, con su botón Copiar.',
+  ] },
   { fecha: '2026-12-19', titulo: 'Firmas: vuelve Alpha Futures', puntos: [
     '<b>Alpha Futures</b> vuelve a las <b>Firmas que usamos en Tradinverso</b> (Cuentas), con su enlace y su código.',
     'Topstep sale de la lista. Las firmas siguen cabiendo en tres filas.',

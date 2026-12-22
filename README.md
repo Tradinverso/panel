@@ -425,6 +425,9 @@ Hoy, desde el chip del Dashboard y desde el Calendario.
   que el equipo y los gestores no lean nada de una cuenta con `role: 'admin'`, ni el perfil ni
   ninguna subcolección. Solo el stub `users/{uid}` (uid y email), que el listado necesita. La
   app no cambia: `listStudents` ya salta los perfiles que no puede leer.
+  Desde el 19-dic-2026 la misma función oculta también un perfil con `privado: true` (la
+  cuenta personal de David, que es de alumno y además tiene Equipo). Solo el admin pone o quita
+  esa marca: el dueño no puede crearla ni cambiarla en su perfil.
 - **Estrategias** (`js/utils/strategy-config.js`): la lista y el orden salen de `SHEETS`
   (Zonas, NQ Londres, NQ Nueva York, Liquidez) y cada una lleva su etiqueta, color, rutas y texto
   corto en `STRATEGIES`; las vistas ya no las nombran a mano. **NQ Londres** (`NQ_LONDRES`) es una

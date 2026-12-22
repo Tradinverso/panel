@@ -27,7 +27,8 @@ export const FIRMAS = [
     id: 'earn2trade', nombre: 'Earn2Trade', mercados: ['Futuros'], destacada: true,
     insignia: 'Empresa colaboradora oficial', lema: 'La que recomendamos para escalar',
     url: 'https://www.earn2trade.com/?a_pid=davidrosellfx',
-    codigos: [], logo: 'assets/firmas/earn2trade.png', fondo: '#ffffff',
+    // Código de David (22-dic-2026), además del enlace de afiliado.
+    codigos: [{ codigo: 'DAVIDROSELLFX' }], logo: 'assets/firmas/earn2trade.png', fondo: '#ffffff',
   },
   {
     id: 'tradingpit', nombre: 'The Trading Pit', mercados: ['Futuros', 'CFD'],
